@@ -84,7 +84,9 @@ export function layOutFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatc
     shell.column(storeMaterials.cream, [(c.west + c.east) / 2, (c.north + c.south) / 2], columnRadius, elevation, ceiling);
     set.obstacle(c);
   }
-  addElevators(set, ceiling - elevation);
+  // The main floor's elevators end under the mezzanine, which has its own.
+  const above = storeFloors.find((other) => other.elevation > elevation && other.elevation < ceiling);
+  addElevators(set, (above ? above.elevation - 0.3 : ceiling) - elevation);
   for (const { fixtures, areas } of floor.departments[year]) for (const index of areas) placeFixtures(set, fixtures, departmentAreas[index], standingHere);
   if (extent.west > 1) {
     const rail = rectangle(extent.west, extent.north, extent.west + 0.12, extent.south);
@@ -107,8 +109,10 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
   });
   const lid = new SolidBatch();
   lid.box(storeMaterials.linen, extent, ceiling, ceiling + 0.05, false);
-  for (let east = extent.west + 3.7; east < extent.east; east += 7.34) for (let south = 3.4; south < extent.south; south += 6.74)
+  for (let east = extent.west + 3.7; east < extent.east; east += 7.34) for (let south = 3.4; south < extent.south; south += 6.74) {
+    if (east > elevatorShaft.west && south > elevatorShaft.north && south < elevatorShaft.south) continue;
     lid.shape(lamp, new THREE.SphereGeometry(0.2, 12, 8), east, ceiling - 0.3, south);
+  }
   const group = shell.build();
   const elevatorDoors = [-1, 1].map((side) => {
     const door = new THREE.Mesh(elevatorDoor, storeMaterials.steel);

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { floorElevation, groundElevation } from '../building-dimensions';
 
-const start = new THREE.Vector3(1.4, floorElevation[4] + 2.75, 25);
-const end = new THREE.Vector3(-10.6, groundElevation(-10.6, 59) + 2.6, 59);
+const start = new THREE.Vector3(1, floorElevation[4] + 2.75, 21.6);
+const end = new THREE.Vector3(-10.6, groundElevation(-10.6, 45) + 2.6, 45);
 const steel = new THREE.MeshStandardMaterial({ color: 0x3a4046, metalness: 0.6, roughness: 0.4 });
 const grip = new THREE.MeshBasicMaterial({ color: 0x46ff5e });
 

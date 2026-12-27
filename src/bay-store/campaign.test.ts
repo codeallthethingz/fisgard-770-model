@@ -1,0 +1,49 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { mannequinsInBoss } from './boss';
+import { bossHitsToKill, floorChallenges } from './floor-challenges';
+import { instructionFor, knowsTheControls, type Progress } from './instructions';
+import { withoutOpening, holeCentre } from './wall-hole';
+import { floorElevation } from '../building-dimensions';
+
+const start: Progress = { phase: 'fighting', isFirstFloor: true, metresWalked: 0, radiansTurned: 0, shotsFired: 0, killed: 0, left: 8, doorsOpen: false, inCabin: false };
+
+describe('floorChallenges', () => {
+  it('starts on the main floor and gets harder on every floor', () => {
+    expect(floorChallenges.map((c) => c.floor)).toEqual([1, 2, 3, 4, 5]);
+    for (let i = 1; i < floorChallenges.length; i++) {
+      const [below, above] = [floorChallenges[i - 1], floorChallenges[i]];
+      expect(above.mannequins).toBeGreaterThan(below.mannequins);
+      expect(above.hitsToKill).toBeGreaterThanOrEqual(below.hitsToKill);
+      expect(above.speed).toBeGreaterThan(below.speed);
+    }
+  });
+  it('leaves enough bodies on the last floor to build the boss, which takes 15 shots', () => {
+    expect(floorChallenges.at(-1)!.mannequins).toBeGreaterThanOrEqual(mannequinsInBoss);
+    expect(bossHitsToKill).toBe(15);
+  });
+});
+
+describe('the tutorial', () => {
+  it('explains walking, looking, firing, killing and the elevator in turn', () => {
+    const steps: [Partial<Progress>, RegExp][] = [
+      [{}, /walk/i], [{ metresWalked: 5 }, /look around/i], [{ radiansTurned: 2 }, /fire/i], [{ shotsFired: 1 }, /kill a mannequin/i],
+      [{ killed: 1, left: 7 }, /other 7/], [{ phase: 'cleared', left: 0 }, /green button/], [{ doorsOpen: true }, /walk into/i], [{ inCabin: true }, /UP button/],
+    ];
+    let progress = start;
+    for (const [change, text] of steps) expect(instructionFor((progress = { ...progress, ...change }))).toMatch(text);
+  });
+  it('keeps the mannequins asleep until the player has walked, looked and fired', () => {
+    expect(knowsTheControls({ ...start, metresWalked: 5, radiansTurned: 2 })).toBe(false);
+    expect(knowsTheControls({ ...start, metresWalked: 5, radiansTurned: 2, shotsFired: 1 })).toBe(true);
+  });
+  it('is not repeated on later floors', () => expect(instructionFor({ ...start, isFirstFloor: false })).toBe(''));
+});
+
+it('cuts only the shapes inside the hole out of the wall', () => {
+  const triangle = (south: number) => [0, 1, 2].flatMap((i) => [0.1, floorElevation[4] + 1 + i / 10, south + i / 10]);
+  const wall = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([...triangle(holeCentre.south), ...triangle(holeCentre.south + 20)], 3));
+  const cut = withoutOpening(wall, 3).getAttribute('position');
+  expect(cut.count).toBe(3);
+  expect(cut.getZ(0)).toBeCloseTo(holeCentre.south + 20);
+});

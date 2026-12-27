@@ -98,6 +98,12 @@ export class Elevator {
     return place[0] > elevatorCabin.west ? this.cabinGrid : shop;
   }
 
+  /** The button the player needs next: the one inside when they stand in the cabin. */
+  nextButton([east, south]: Point): Point {
+    const { x, z } = (this.contains([east, south]) ? this.up : this.hall).group.position;
+    return [x, z];
+  }
+
   /** The button the player is looking at. */
   buttonFaced(eye: THREE.Vector3, ahead: THREE.Vector3): 'call' | 'up' | null {
     const at = (button: THREE.Group) => button.position.clone().setY(eye.y);

@@ -84,6 +84,7 @@ export class MannequinGame {
     this.startFloor(0, landing);
     this.input.yaw = Math.PI / 2;
     this.input.pitch = 0;
+    this.camera.rotation.y = this.input.yaw;
     this.resize();
     // Shows the floor and full bars behind the start message.
     this.movePlayer(0);
@@ -388,6 +389,7 @@ export class MannequinGame {
 
   private showStatus() {
     const { progress } = this;
+    element('game-status').hidden = !this.gun.model.visible;
     element('game-floor').textContent = this.built.floor.name;
     element('game-left').textContent = this.boss ? '' : `${progress.left} left on this floor`;
     element<HTMLMeterElement>('game-health').value = this.health;
@@ -396,7 +398,26 @@ export class MannequinGame {
     // Written only when it changes, so that screen readers do not repeat it.
     if (element('game-instruction').textContent !== instruction) element('game-instruction').textContent = instruction;
     element('game-instruction').hidden = !instruction;
+    this.showDirection();
     element('game-crosshair').hidden = !this.gun.model.visible;
+  }
+
+  /** Where the arrow on the screen points: the last mannequins, the elevator button or the zip line. */
+  private get goal(): Point | null {
+    if (this.phase === 'cleared') return this.elevator.isOpen && !this.elevator.contains(this.place) ? [47.7, 37] : this.elevator.nextButton(this.place);
+    if (this.phase === 'wallOpen') {
+      const { x, z } = this.ending!.zipLine.handlePlace;
+      return [x, z];
+    }
+    const { standing } = this;
+    if (this.phase !== 'fighting' || !standing.length || standing.length > 3) return null;
+    return standing.reduce((a, b) => (levelDistance(a.place, this.place) < levelDistance(b.place, this.place) ? a : b)).place;
+  }
+
+  private showDirection() {
+    const { goal, place } = this;
+    element('game-direction').hidden = !goal;
+    if (goal) element('game-direction').style.rotate = `${this.input.yaw - Math.atan2(place[0] - goal[0], place[1] - goal[1])}rad`;
   }
 
   private pause() {

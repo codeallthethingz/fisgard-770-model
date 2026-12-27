@@ -28,7 +28,7 @@ export function instructionFor(p: Progress): string {
     if (p.inCabin) return 'Look at the UP button and press the space bar.';
     if (p.doorsOpen) return 'Walk into the elevator.';
     return p.isFirstFloor
-      ? 'Floor cleared. Go to the elevators in the middle of the east side, look at the green button and press the space bar. It does not fire while you look at a button.'
+      ? 'Floor cleared. Follow the arrow to the elevators, look at the green button and press the space bar. It does not fire while you look at a button.'
       : 'Floor cleared. Call the elevator with its green button.';
   }
   return {
@@ -36,8 +36,8 @@ export function instructionFor(p: Progress): string {
     bossAssembling: 'Something is putting itself together.',
     bossFight: 'Kill the boss.',
     bossFalling: '',
-    wallOpen: 'The boss broke through the Douglas Street wall. Go to the hole, look at the zip line handle and press the space bar.',
+    wallOpen: 'The boss broke through the wall. Follow the arrow to the hole, look at the zip line handle and press the space bar.',
     zipLine: '',
-    dinner: 'Dinner is served.',
+    dinner: '',
   }[p.phase];
 }

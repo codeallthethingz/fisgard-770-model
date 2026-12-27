@@ -1,5 +1,7 @@
-interface Picture { file: string; caption: string; credit: string; link: string }
-interface Step { title: string; text: string; pictures: Picture[]; documents?: { name: string; link: string }[] }
+import { storeSteps } from './bay-store/store-sources';
+
+interface Picture { file: string; caption: string; credit: string; link?: string }
+export interface Step { title: string; text: string; pictures: Picture[]; documents?: { name: string; link: string }[] }
 
 const merrick = { credit: 'Merrick Architecture', link: 'https://merrickarch.com/work/bay-site-redevelopment/' };
 const raef = { credit: 'RAEF Architecture + Aerial Visual Media', link: 'https://architecturalphotographer.com/featured-the-hudson' };
@@ -7,9 +9,6 @@ const unit239 = { credit: 'Listing of unit 239', link: 'https://amandayoungrealt
 const unit313 = { credit: 'Listing of unit 313, Julia Abraham', link: 'https://www.juliaabraham.ca/showlisting/73357/313-770-Fisgard-Street-Downtown-Victoria/' };
 const aerial = { credit: 'Capital Regional District, 2021', link: 'https://mapservices.crd.bc.ca/arcgis/rest/services/OrthoImagery2021/MapServer' };
 const laser = { credit: 'Natural Resources Canada, 2018 scan', link: 'https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995' };
-
-const beaver = { credit: 'The Beaver, October 1921', link: 'https://archive.org/details/sim_canadas-history_1921-10_2_1' };
-const cityArchives = { credit: 'City of Victoria Archives, M07644, as shown by Storeys', link: 'https://storeys.com/hudson-bay-buildings-architectural-icons/' };
 
 const steps: Step[] = [
   {
@@ -55,26 +54,7 @@ const steps: Step[] = [
       { file: 'elevator-lobby.jpg', caption: 'Ground-floor elevator lobby', ...raef },
     ],
   },
-  {
-    title: 'The Bay store',
-    text: 'The store’s newspaper ads print the floor under each item. Six ads from September and October 1921, when the store opened, and two from March 1977 gave the departments. The scans are hard to read in places: furniture on the fourth floor in 1921 rests on a smudged label. The company magazine describes the opening and the restaurant. Where each department stood on its floor, the counters and racks, the elevators, the mezzanine’s size and the lower floor’s depth are invented. The street fronts are today’s, including the part of the building added in 1939. The photo overlay uses the magazine’s cover for 1921 and a photo from 20 May 1959 for 1977, as none from the 1970s was found.',
-    pictures: [
-      { file: 'store-1921.jpg', caption: 'The new store on the company magazine’s cover, seen from Douglas and Fisgard. The printers retouched it', ...beaver },
-      { file: 'store-1959.jpg', caption: 'The store on 20 May 1959, seen from Douglas and Herald', ...cityArchives },
-    ],
-    documents: [
-      { name: 'Daily Colonist, 18 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_14' },
-      { name: '28 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_22' },
-      { name: '29 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_23' },
-      { name: '1 October 1921', link: 'https://archive.org/details/dailycolonist0921uvic_25' },
-      { name: '11 October 1921', link: 'https://archive.org/details/dailycolonist0921uvic_33' },
-      { name: '12 October 1921', link: 'https://archive.org/details/dailycolonist0921uvic_34' },
-      { name: '25 March 1977', link: 'https://archive.org/details/dailycolonist19770325' },
-      { name: '31 March 1977', link: 'https://archive.org/details/dailycolonist19770331' },
-      { name: 'The Beaver, October 1921', link: 'https://archive.org/details/sim_canadas-history_1921-10_2_1' },
-      { name: 'Canada’s Historic Places, on the 1939 extension', link: 'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=1488&pid=0' },
-    ],
-  },
+  ...storeSteps,
 ];
 
 const certainty: [string, string][] = [
@@ -97,7 +77,7 @@ export function fillHowItWasMade(page: HTMLElement) {
   for (const { title, text, pictures, documents = [] } of steps) {
     const figures = pictures.map(({ file, caption, credit, link }) => create('figure', {},
       create('a', { href: `photos/${file}`, target: '_blank' }, create('img', { src: `photos/${file}`, alt: caption, loading: 'lazy' })),
-      create('figcaption', {}, create('span', { textContent: `${caption}. ` }), create('a', { href: link, target: '_blank', rel: 'noopener', textContent: credit }))));
+      create('figcaption', {}, create('span', { textContent: `${caption}. ` }), link ? create('a', { href: link, target: '_blank', rel: 'noopener', textContent: credit }) : create('span', { textContent: credit }))));
     page.append(create('section', {}, create('h3', { textContent: title }), create('p', { textContent: text }), create('div', { className: 'pictures' }, ...figures),
       create('ul', {}, ...documents.map(({ name, link }) => create('li', {}, create('a', { href: link, target: '_blank', rel: 'noopener', textContent: name }))))));
   }

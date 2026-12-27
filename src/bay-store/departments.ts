@@ -62,7 +62,8 @@ export const storeFloors: StoreFloor[] = [
         department('Gloves and hosiery', 'Cape kid gloves, silk hose, cashmere hose', 'counters', 2),
         department('Ribbons and belts', 'Taffeta and tinsel ribbon, suede belts', 'counters', 3),
         department('Blankets and towelling', 'Pure wool blankets, roller towelling', 'shelves', 4),
-        department('Men’s clothing', 'Suits, rubber raincoats', 'racks', 5, 6, 7),
+        department('Men’s clothing', 'Suits, rubber raincoats', 'racks', 5, 6),
+        department('Shoes', 'Men’s and women’s shoes and boots', 'shelves', 7),
       ],
       1977: [
         department('Jewellery', 'Earrings, chains, beads', 'counters', 0),
@@ -79,7 +80,10 @@ export const storeFloors: StoreFloor[] = [
   {
     name: 'Mezzanine', elevation: mezzanineElevation, ceiling: floorElevation[2] - slab, extent: { ...whole, west: 40 },
     departments: {
-      1921: [department('Beauty shop', 'Hairdressing and manicure parlours. An orchestra played on this floor during opening week', 'salon', 6, 7)],
+      1921: [
+        department('Beauty shop', 'Hairdressing and manicure parlours. An orchestra played on this floor during opening week', 'salon', 6),
+        department('Art needlework and library', 'Knitting wools, and books to borrow', 'shelves', 7),
+      ],
       1977: [],
     },
   },
@@ -105,7 +109,7 @@ export const storeFloors: StoreFloor[] = [
       1921: [
         department('Rugs', 'Oriental, union and fringed bedroom rugs', 'rugs', 0, 1, 4),
         department('Linoleum', 'Bordered linoleum rugs in five sizes', 'rugs', 3, 6),
-        department('Cushions and draperies', 'Kapok cushion forms', 'fabricDisplays', 2, 5, 7),
+        department('Cushions and draperies', 'Kapok cushion forms, window shades, awnings', 'fabricDisplays', 2, 5, 7),
       ],
       1977: [
         department('Girls’ wear', 'T-shirts, corduroy bib overalls', 'racks', 0, 1),

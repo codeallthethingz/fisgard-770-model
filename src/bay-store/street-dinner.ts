@@ -11,7 +11,7 @@ const jacket = paint(0x15171b);
 const wine = paint(0x6d0f22, 0.2);
 const wax = paint(0xf6eccd);
 const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc65a });
-const table = { east: -12.6, south: 61 };
+const table = { east: -12.6, south: 47 };
 const street = groundElevation(table.east, table.south);
 
 /** Where the guest sits, looking north along Douglas Street past the candles. */

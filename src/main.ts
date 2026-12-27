@@ -7,6 +7,7 @@ import { fillHowItWasMade } from './how-it-was-made';
 import { PhotoOverlay, photosOfToday } from './photo-overlay';
 import { createStage } from './stage';
 import { buildStreets } from './streets';
+import { keepAddressCurrent, numberIn, readAddress, type ViewState } from './view-link';
 import { createStoreView } from './bay-store/store-view';
 import './style.css';
 
@@ -180,7 +181,7 @@ function showTab(tab: Tab) {
     element(`${name}-tab`).setAttribute('aria-selected', String(name === tab));
   }
   // Built on first use, so the page opens as fast as before.
-  if (tab === 'store') storeView ??= createStoreView();
+  if (tab === 'store') storeView ??= createStoreView(startTab === 'store' ? address : readAddress(''));
   resizeShown();
 }
 function resizeShown() {
@@ -189,8 +190,45 @@ function resizeShown() {
 }
 for (const tab of ['model', 'store', 'how'] as const) element(`${tab}-tab`).addEventListener('click', () => showTab(tab));
 addEventListener('resize', resizeShown);
-resize();
-showLevel(null, true);
+
+function describeModel(): ViewState {
+  const photos = photoButton.getAttribute('aria-pressed') === 'true';
+  return {
+    level: shownLevel === null ? null : String(shownLevel),
+    unit: selected && selected.apartment.name,
+    cut: shownLevel === null || cutSlider.value === '1.5' ? null : cutSlider.value,
+    spacing: shownLevel !== null || spreadSlider.value === '0' ? null : spreadSlider.value,
+    photos: photos ? photoSlider.value : null,
+    camera: stage.describeCamera(),
+  };
+}
+
+function restoreModel(address: URLSearchParams) {
+  resize();
+  showLevel(numberIn(address, 'level', 1, 6), true);
+  stage.restoreCamera(address.get('camera'));
+  const setSlider = (slider: HTMLInputElement, name: string) => {
+    const value = numberIn(address, name, Number(slider.min), Number(slider.max));
+    if (value !== null) slider.value = String(value);
+    return value !== null;
+  };
+  setSlider(cutSlider, 'cut');
+  setSlider(spreadSlider, 'spacing');
+  photoButton.setAttribute('aria-pressed', String(setSlider(photoSlider, 'photos')));
+  applyCut();
+  applySpacing();
+  applyPhotos();
+  if (shownLevel !== null) select(platesByLevel[shownLevel].find((plate) => plate.apartment.name === address.get('unit')) ?? null);
+}
+
+const address = readAddress();
+const startTab: Tab = address.get('tab') === 'store' ? 'store' : address.get('tab') === 'how' ? 'how' : 'model';
+restoreModel(startTab === 'model' ? address : readAddress(''));
+showTab(startTab);
+keepAddressCurrent(() => {
+  if (shownTab === 'how') return { tab: 'how' };
+  return shownTab === 'store' ? { tab: 'store', ...storeView!.describe() } : describeModel();
+});
 
 renderer.setAnimationLoop(() => {
   if (shownTab === 'model') stage.render();

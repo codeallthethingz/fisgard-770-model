@@ -4,46 +4,54 @@ import { createStage } from '../stage';
 import { buildStreets } from '../streets';
 import { storeFloors, type StoreYear } from './departments';
 import { MannequinGame } from './mannequin-game';
+import { InteriorPhotos, interiorNote } from './interior-photos';
+import { numberIn, type ViewState } from '../view-link';
 import { PhotoOverlay } from '../photo-overlay';
 import { buildStore } from './store-floors';
 import { storePhotos } from './store-photos';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export function createStoreView() {
+/** The Bay store tab. It opens as the address asks. */
+export function createStoreView(address: URLSearchParams) {
   const stage = createStage(element('store-view'), { left: 220, right: 320 });
   const { building, camera, renderer, scene } = stage;
   const streets = buildStreets();
   building.add(streets);
-  let year: StoreYear = 1921;
-  let shownFloor: number | null = null;
+  let year: StoreYear = address.get('year') === '1977' ? 1977 : 1921;
+  let shownFloor = numberIn(address, 'store-floor', 0, storeFloors.length - 1);
   let store = buildStore(year);
   let photoOverlay = overlayPhotos();
+  let interiorPhotos = new InteriorPhotos(year);
   const photoButton = element<HTMLButtonElement>('store-photo-toggle');
   const game = new MannequinGame(renderer, scene, building, () => {
     stage.controls.enabled = true;
     stage.resize();
-    showFloor(shownFloor, true);
+    showParts();
   });
 
   function overlayPhotos() {
     return new PhotoOverlay({ ...store.floors.map((f) => f.group), [store.floors.length]: store.roof }, storePhotos[year].photos);
   }
 
+  const photosShown = () => photoButton.getAttribute('aria-pressed') === 'true';
+
   function showPhotos() {
-    const shown = photoButton.getAttribute('aria-pressed') === 'true';
+    const shown = photosShown();
     photoOverlay.setStrength(shown ? 1 : 0);
     element('store-photo-note').hidden = !shown;
-    element('store-photo-note').textContent = storePhotos[year].note;
+    interiorPhotos.show(shown ? shownFloor : null);
+    element('store-photo-note').textContent = shownFloor === null ? storePhotos[year].note : interiorNote(year, shownFloor);
   }
 
   function addStore() {
     for (const { group, ceiling, hangingSigns, nameLabels } of store.floors) building.add(group, ceiling, hangingSigns, nameLabels);
-    building.add(store.roof);
+    building.add(store.roof, interiorPhotos.group);
   }
 
   function removeStore() {
     photoOverlay.dispose();
+    interiorPhotos.dispose();
     const parts = [store.roof, ...store.floors.flatMap((f) => [f.group, f.ceiling, f.hangingSigns, f.nameLabels])];
     for (const part of parts) {
       building.remove(part);
@@ -61,8 +69,8 @@ export function createStoreView() {
     }));
   }
 
-  function showFloor(index: number | null, atOnce = false) {
-    shownFloor = index;
+  function showParts() {
+    const index = shownFloor;
     streets.visible = index !== 0;
     store.roof.visible = index === null;
     store.floors.forEach(({ group, ceiling, hangingSigns, nameLabels }, i) => {
@@ -71,10 +79,17 @@ export function createStoreView() {
       nameLabels.visible = i === index;
     });
     document.querySelectorAll<HTMLButtonElement>('#store-floors button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.floor === String(index ?? 'all'))));
+    document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(year))));
     fillDirectory();
+    showPhotos();
+  }
+
+  function showFloor(index: number | null, atOnce = false) {
+    shownFloor = index;
+    showParts();
     element('store-directory').scrollTop = 0;
     const distance = Math.max(1, 1.95 / camera.aspect);
-    if (index === null) stage.flyTo(new THREE.Vector3(-72, 48, photoButton.getAttribute('aria-pressed') === 'true' && year === 1977 ? -88 : 88).multiplyScalar(distance), new THREE.Vector3(0, 7, 0), atOnce);
+    if (index === null) stage.flyTo(new THREE.Vector3(-72, 48, 88).multiplyScalar(distance), new THREE.Vector3(0, 7, 0), atOnce);
     else {
       const height = storeFloors[index].elevation - floorElevation[1];
       stage.flyTo(new THREE.Vector3(-14 * distance, height + 105 * distance, 72 * distance), new THREE.Vector3(0, height, 0), atOnce);
@@ -86,10 +101,9 @@ export function createStoreView() {
     year = next;
     store = buildStore(year);
     photoOverlay = overlayPhotos();
-    showPhotos();
+    interiorPhotos = new InteriorPhotos(year);
     addStore();
-    document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(year))));
-    showFloor(shownFloor);
+    showParts();
   }
 
   const addFloorButton = (index: number | null, name: string) => {
@@ -102,23 +116,28 @@ export function createStoreView() {
   for (let i = storeFloors.length - 1; i >= 0; i--) addFloorButton(i, storeFloors[i].name);
   document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.addEventListener('click', () => showYear(Number(button.dataset.year) as StoreYear)));
   photoButton.addEventListener('click', () => {
-    const shown = photoButton.getAttribute('aria-pressed') !== 'true';
-    photoButton.setAttribute('aria-pressed', String(shown));
+    photoButton.setAttribute('aria-pressed', String(!photosShown()));
     showPhotos();
-    if (shown) showFloor(null);
   });
   element('play-game').addEventListener('click', () => {
     store.roof.visible = streets.visible = false;
+    photoOverlay.setStrength(0);
+    interiorPhotos.show(null);
     stage.controls.enabled = false;
     game.start(store.floors, { streets, roof: store.roof });
   });
 
   addStore();
   stage.resize();
-  showFloor(null, true);
+  photoButton.setAttribute('aria-pressed', String(address.get('photos') !== null));
+  showFloor(shownFloor, true);
+  stage.restoreCamera(address.get('camera'));
 
   let before = performance.now();
   return {
+    describe(): ViewState {
+      return { year: String(year), 'store-floor': shownFloor === null ? null : String(shownFloor), photos: photosShown() ? 'on' : null, camera: stage.describeCamera() };
+    },
     resize() {
       stage.resize();
       game.resize();
