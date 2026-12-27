@@ -1,16 +1,30 @@
+import { usesTouch } from '../screen-kind';
+import { TouchControls } from './touch-controls';
+
 interface Actions { shoot(): void; pressSpace(): void; chooseWeapon(number: number): void; stepWeapon(by: 1 | -1): void; pause(): void }
 
-/** Keyboard and mouse for walking about. When the browser refuses to capture the mouse, dragging turns the view instead. */
+/** Keyboard and mouse, or fingers, for walking about. When the browser refuses to capture the mouse, dragging turns the view instead. */
 export class PlayerInput {
   yaw = 0;
   pitch = 0;
-  /** Whether the mouse button is down. */
+  /** Whether the mouse button or the fire button is down. */
   triggerHeld = false;
   private held = new Set<string>();
   private active = false;
   private captured = false;
+  private touch: TouchControls;
 
   constructor(private surface: HTMLElement, actions: Actions) {
+    this.touch = new TouchControls({
+      ...actions,
+      look: (right, down) => this.look(right * 0.006, down * 0.006),
+      pressFire: () => {
+        this.triggerHeld = true;
+        actions.shoot();
+      },
+      releaseFire: () => { this.triggerHeld = false; },
+    });
+    document.addEventListener('visibilitychange', () => { if (this.active && document.hidden) actions.pause(); });
     addEventListener('keydown', (event) => {
       if (!this.active) return;
       if (event.code === 'Escape') return actions.pause();
@@ -37,9 +51,7 @@ export class PlayerInput {
     });
     addEventListener('mousemove', (event) => {
       if (!this.active || !(this.captured || event.buttons)) return;
-      // Up and down are inverted: pulling the mouse back looks up.
-      this.yaw -= event.movementX * 0.0023;
-      this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + event.movementY * 0.0023));
+      this.look(event.movementX * 0.0023, event.movementY * 0.0023);
     });
     document.addEventListener('pointerlockchange', () => {
       const lost = this.captured && !document.pointerLockElement;
@@ -48,8 +60,15 @@ export class PlayerInput {
     });
   }
 
+  /** Up and down are inverted: pulling the mouse or a finger back looks up. */
+  private look(right: number, down: number) {
+    this.yaw -= right;
+    this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + down));
+  }
+
   capture() {
     this.active = true;
+    if (usesTouch) return this.touch.show(true);
     // Refused when the page is embedded or Escape was pressed a moment ago; dragging works then.
     Promise.resolve(this.surface.requestPointerLock()).catch(() => undefined);
   }
@@ -57,16 +76,18 @@ export class PlayerInput {
   release() {
     this.active = this.triggerHeld = false;
     this.held.clear();
+    this.touch.show(false);
     if (document.pointerLockElement) document.exitPointerLock();
   }
 
   movement() {
+    const { walking } = this.touch;
     const pressed = (...codes: string[]) => Number(codes.some((code) => this.held.has(code)));
     return {
-      forward: pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown'),
-      right: pressed('KeyD') - pressed('KeyA'),
+      forward: pressed('KeyW', 'ArrowUp') - pressed('KeyS', 'ArrowDown') + walking.forward,
+      right: pressed('KeyD') - pressed('KeyA') + walking.right,
       turn: pressed('ArrowLeft') - pressed('ArrowRight'),
-      running: this.held.has('ShiftLeft') || this.held.has('ShiftRight'),
+      running: this.held.has('ShiftLeft') || this.held.has('ShiftRight') || walking.running,
     };
   }
 }
