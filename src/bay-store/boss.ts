@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { groundElevation, type Point } from '../building-dimensions';
-import { bossHealth } from './floor-challenges';
+import { bossHealth, bossLosses } from './floor-challenges';
 import { HealthBar } from './health-bar';
+import type { WalkingGrid } from './walking-grid';
 
 const assemblySeconds = 3;
 const hip = 1.8;
@@ -19,20 +20,24 @@ const slots: Slot[] = [
 ];
 export const mannequinsInBoss = slots.length;
 
-/** A mannequin the boss is built from. `gather` brings the parts of a burst one back together, from 0 to 1. */
-interface BossPart { figure: THREE.Object3D; gather(share: number): void }
+/**
+ * A mannequin the boss is built from. `gather` brings the parts of a burst one back together, from 0 to 1.
+ * `tearOff` blows it to pieces again, from where it is in the building.
+ */
+export interface BossPart { figure: THREE.Object3D; gather(share: number): void; tearOff(away: THREE.Vector3, grid: WalkingGrid): void }
 
 /** A giant put together from mannequins that were killed. */
 export class Boss {
   readonly group = new THREE.Group();
   readonly radius = 0.9;
   readonly height = 4.4;
-  readonly speed = 2.1;
   readonly voice = 0.5;
   untilNextBlow = 0;
   readonly assembledAt: Point;
   private limbs: Record<Limb, THREE.Group>;
-  private pieces: { mannequin: BossPart; figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
+  private limps = false;
+  private untilNextScream = 0;
+  private pieces: { index: number; mannequin: BossPart; figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
   private bar = new HealthBar(2.2, 0.16);
   damage = 0;
   private assembled = 0;
@@ -40,8 +45,8 @@ export class Boss {
   private flinch = 0;
   private velocity = new THREE.Vector3(-7, 2.5, 0);
 
-  /** `mannequins` are taken from wherever they lie in the building. */
-  constructor(building: THREE.Object3D, mannequins: BossPart[], public place: Point, private floor: number) {
+  /** `mannequins` are taken from wherever they lie in the building. With `damage`, those it has lost already stay there. */
+  constructor(private building: THREE.Object3D, mannequins: BossPart[], public place: Point, private floor: number, damage = 0) {
     this.assembledAt = place;
     const limb = (x: number, y: number) => {
       const group = new THREE.Group();
@@ -55,23 +60,27 @@ export class Boss {
     this.group.add(this.bar.group);
     building.add(this.group);
     this.moveTo(place);
+    const lost = bossLosses.filter(({ atDamage }) => damage >= atDamage);
+    this.limps = lost.some(({ makesItLimp }) => makesItLimp);
     slots.forEach((to, i) => {
-      if (!mannequins[i]) return;
+      if (!mannequins[i] || lost.some((loss) => loss.slots.includes(i))) return;
       const { figure } = mannequins[i];
       this.limbs[to.limb].attach(figure);
-      this.pieces.push({ mannequin: mannequins[i], figure, slot: to, position: figure.position.clone(), rotation: figure.quaternion.clone() });
+      this.pieces.push({ index: i, mannequin: mannequins[i], figure, slot: to, position: figure.position.clone(), rotation: figure.quaternion.clone() });
     });
   }
 
+  /** Metres a second. With a damaged leg it lurches forward and then drags that leg after it. */
+  get speed() { return this.limps ? 1.55 + 0.75 * Math.sin(this.stride) : 2.1; }
   get standing() { return this.damage < bossHealth; }
   get middle() { return new THREE.Vector3(this.place[0], this.floor + 1.9, this.place[1]); }
 
   /** Pulls the pieces together. Returns true once they are in place. */
   assemble(seconds: number): boolean {
     this.assembled = Math.min(assemblySeconds, this.assembled + seconds);
-    this.pieces.forEach(({ mannequin, figure, slot: to, position, rotation }, i) => {
+    this.pieces.forEach(({ mannequin, figure, slot: to, position, rotation, index }) => {
       // They arrive one after another, feet first.
-      const share = THREE.MathUtils.smoothstep((this.assembled / assemblySeconds) * 2 - i / this.pieces.length, 0, 1);
+      const share = THREE.MathUtils.smoothstep((this.assembled / assemblySeconds) * 2 - index / slots.length, 0, 1);
       mannequin.gather(share);
       figure.position.lerpVectors(position, to.position, share);
       figure.quaternion.slerpQuaternions(rotation, new THREE.Quaternion().setFromEuler(to.rotation), share);
@@ -89,13 +98,17 @@ export class Boss {
   /** Returns true when a foot comes down. */
   walk(seconds: number, toward: Point): boolean {
     const before = Math.sin(this.stride);
-    this.stride += seconds * this.speed * 1.9;
+    this.stride += seconds * (this.limps ? 3.1 : 4);
     const swing = Math.sin(this.stride);
     this.limbs.leftLeg.rotation.x = swing * 0.45;
-    this.limbs.rightLeg.rotation.x = -swing * 0.45;
+    this.limbs.rightLeg.rotation.x = -swing * (this.limps ? 0.16 : 0.45);
     this.limbs.leftArm.rotation.x = -1.1 + swing * 0.35;
     this.limbs.rightArm.rotation.x = -1.1 - swing * 0.35;
     this.limbs.body.rotation.z = swing * 0.04;
+    // It sinks and leans over the bad leg each time it has to stand on it.
+    const sink = this.limps ? Math.max(0, -swing) : 0;
+    this.group.position.y = this.floor - sink * 0.2;
+    this.group.rotation.z = -sink * 0.16;
     this.flinch = Math.max(0, this.flinch - seconds);
     this.group.rotation.x = 0;
     this.group.rotation.y = Math.atan2(toward[0] - this.place[0], toward[1] - this.place[1]);
@@ -103,14 +116,34 @@ export class Boss {
     return Math.sign(before) !== Math.sign(swing);
   }
 
-  hit(damage: number) {
+  /** `away` is the level direction of the shot. Returns whether something blew off. */
+  hit(damage: number, away: THREE.Vector3, grid: WalkingGrid): boolean {
+    const before = this.damage;
     this.damage += damage;
     this.flinch = 0.4;
     this.bar.show(1 - this.damage / bossHealth);
     if (!this.standing) this.bar.group.visible = false;
+    const losses = bossLosses.filter(({ atDamage }) => before < atDamage && this.damage >= atDamage);
+    for (const { slots: lost, makesItLimp } of losses) {
+      this.limps ||= !!makesItLimp;
+      for (const { index, mannequin, figure } of this.pieces) {
+        if (!lost.includes(index)) continue;
+        this.building.attach(figure);
+        mannequin.tearOff(away, grid);
+      }
+      this.pieces = this.pieces.filter(({ index }) => !lost.includes(index));
+    }
+    return losses.length > 0;
   }
 
-  /** Puts it back as it was in a saved game, in one piece. */
+  /** While it limps it keeps screaming. Returns true when the next scream begins. */
+  screams(seconds: number): boolean {
+    if (!this.limps || (this.untilNextScream -= seconds) > 0) return false;
+    this.untilNextScream = 1.7 + Math.random() * 1.2;
+    return true;
+  }
+
+  /** Puts it back as it was in a saved game. */
   restore(place: Point, damage: number) {
     this.assemble(assemblySeconds);
     this.moveTo(place);

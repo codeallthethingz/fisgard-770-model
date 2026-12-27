@@ -89,6 +89,9 @@ export class WeaponFire {
     return caught;
   }
 
+  /** A bang that harms nobody. */
+  explode(at: THREE.Vector3) { this.show(explosion(at, rocket.blastRadius)); }
+
   private show(effect: Effect) {
     this.effects.push(effect);
     this.building.add(effect.mesh);

@@ -101,6 +101,24 @@ export class Mannequin {
     this.pieces = new BurstPieces(this.figure, this.limbs, away, grid);
   }
 
+  /** Blows off the boss it was part of. The figure is in the building again, wherever the boss held it. */
+  tearOff(away: THREE.Vector3, grid: WalkingGrid) {
+    const { figure } = this;
+    this.scattered = null;
+    figure.updateMatrix();
+    // The parts take over the way the figure was held, so that it can stand where it fell before, as a saved game expects.
+    for (const part of this.limbs) part.applyMatrix4(figure.matrix);
+    figure.quaternion.identity();
+    figure.scale.setScalar(1);
+    this.moveTo(this.place);
+    for (const part of this.limbs) {
+      const at: Point = [part.position.x, part.position.z];
+      const [east, south] = grid.canStand(...at) ? at : grid.nearestPlace(at) ?? this.place;
+      part.position.set(east - figure.position.x, part.position.y - figure.position.y, south - figure.position.z);
+    }
+    this.pieces = new BurstPieces(figure, this.limbs, away, grid);
+  }
+
   finishFalling() {
     this.recoil(fallSeconds);
     this.pieces?.finish();

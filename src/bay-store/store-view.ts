@@ -3,7 +3,7 @@ import { floorElevation } from '../building-dimensions';
 import { createStage } from '../stage';
 import { buildStreets } from '../streets';
 import { storeFloors, type StoreYear } from './departments';
-import { MannequinGame } from './mannequin-game';
+import { MannequinGame, startingPoints, type StartingPoint } from './mannequin-game';
 import { InteriorPhotos, interiorNote } from './interior-photos';
 import { numberIn, type ViewState } from '../view-link';
 import { PhotoOverlay } from '../photo-overlay';
@@ -121,24 +121,26 @@ export function createStoreView(address: URLSearchParams) {
     photoButton.setAttribute('aria-pressed', String(!photosShown()));
     showPhotos();
   });
-  function playGame() {
-    const saved = readSavedGame();
+  function playGame(startAt: StartingPoint | null = null) {
+    const saved = startAt ? null : readSavedGame();
     if (saved && saved.year !== year) showYear(saved.year);
     store.roof.visible = streets.visible = false;
     photoOverlay.setStrength(0);
     interiorPhotos.show(null);
     stage.controls.enabled = false;
-    game.start(store.floors, { streets, roof: store.roof }, year);
+    game.start(store.floors, { streets, roof: store.roof }, year, startAt);
   }
-  element('play-game').addEventListener('click', playGame);
+  element('play-game').addEventListener('click', () => playGame());
 
   addStore();
   stage.resize();
   photoButton.setAttribute('aria-pressed', String(address.get('photos') !== null));
   showFloor(shownFloor, true);
   stage.restoreCamera(address.get('camera'));
-  // A reload during the game goes back into it.
-  if (wasOpen() && readSavedGame()) playGame();
+  // A link with `play` opens a late part of the game. A reload during the game goes back into it.
+  const startAt = address.get('play');
+  if (startAt && startAt in startingPoints) playGame(startAt as StartingPoint);
+  else if (wasOpen() && readSavedGame()) playGame();
 
   let before = performance.now();
   return {

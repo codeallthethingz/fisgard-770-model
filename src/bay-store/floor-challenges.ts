@@ -13,3 +13,10 @@ export const floorChallenges: FloorChallenge[] = [
 export const kindsOnFloor = ({ mannequins }: FloorChallenge) => (Object.entries(mannequins) as [KindName, number][]).flatMap(([kind, count]) => Array<KindName>(count).fill(kind));
 /** 15 shots of the rail gun, the BFG or the rocket launcher, which do 100 each. */
 export const bossHealth = 1500;
+/** What blows off the boss once its damage reaches `atDamage`: the numbers of the mannequins it is built from, see `slots` in boss.ts. */
+export const bossLosses: { atDamage: number; slots: number[]; makesItLimp?: boolean }[] = [
+  { atDamage: 400, slots: [9, 10] }, // the left arm
+  { atDamage: 700, slots: [5] }, // a piece of the trunk
+  { atDamage: 1000, slots: [2], makesItLimp: true }, // half of the right leg
+  { atDamage: 1300, slots: [7, 8] }, // two more pieces of the trunk
+];

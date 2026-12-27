@@ -3,7 +3,7 @@ import type { Point } from '../building-dimensions';
 import { Boss, mannequinsInBoss } from './boss';
 import { BossEnding } from './boss-ending';
 import { Elevator, isFacing } from './elevator';
-import { floorChallenges, kindsOnFloor } from './floor-challenges';
+import { bossHealth, floorChallenges, kindsOnFloor } from './floor-challenges';
 import { GameSounds } from './game-sounds';
 import { controlsHelp, GameScreen, type Message } from './game-screen';
 import { knowsTheControls, type Phase, type Practice, type Progress } from './instructions';
@@ -14,7 +14,8 @@ import { MannequinPursuit } from './mannequin-pursuit';
 import { PlayerWeapons } from './player-weapons';
 import { WeaponFire, type Hit } from './weapon-fire';
 import { WeaponPickups } from './weapon-pickups';
-import type { Weapon } from './weapons';
+import { weapons, type Weapon } from './weapons';
+import { holeCentre } from './wall-hole';
 import { bodyRadius, PlayerBody } from './player-body';
 import { PlayerInput } from './player-input';
 import { forgetGame, readSavedGame, rememberOpen, saveGame, type SavedGame } from './saved-game';
@@ -30,6 +31,10 @@ const bossPlaces: Point[] = [[22, 25], [22, 49], [43, 25], [43, 49]];
 
 const noPractice: Practice = { metresWalked: 0, radiansTurned: 0, jumps: 0, shotsFired: 0, weaponChanges: 0 };
 const levelDistance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+
+/** The parts of the game that a link can open, and what the first message calls them. */
+export const startingPoints = { 'final-level': 'The final level', boss: 'The boss', harbour: 'The harbour' };
+export type StartingPoint = keyof typeof startingPoints;
 
 /** After closing time the shop's mannequins come alive. Fight up from the main floor, kill the boss, and slide down to dinner. */
 export class MannequinGame {
@@ -82,8 +87,8 @@ export class MannequinGame {
     this.screen = new GameScreen({ resume: () => this.resume(), startOver: () => this.newGame(), leave: () => this.close() });
   }
 
-  /** Opens the game: where it was saved, or else at the beginning. */
-  start(floors: BuiltFloor[], outside: { streets: THREE.Object3D; roof: THREE.Object3D }, year: StoreYear) {
+  /** Opens the game: at `startAt` if given, else where it was saved, or else at the beginning. */
+  start(floors: BuiltFloor[], outside: { streets: THREE.Object3D; roof: THREE.Object3D }, year: StoreYear, startAt: StartingPoint | null = null) {
     this.floors = floors;
     this.outside = outside;
     this.year = year;
@@ -93,13 +98,15 @@ export class MannequinGame {
     this.screen.open(true);
     rememberOpen(true);
     const saved = readSavedGame();
-    if (saved?.year === year) this.restore(saved);
+    if (startAt) this.skipTo(startAt);
+    else if (saved?.year === year) this.restore(saved);
     else this.newGame();
     this.resize();
     // Shows the floor and full bars behind the message.
     this.movePlayer(0);
     this.showStatus();
-    if (saved?.year === year) this.showMessage({ title: 'Welcome back', text: `You are where you left off. ${controlsHelp}`, button: 'Continue', canStartOver: true });
+    if (startAt) this.showMessage({ title: startingPoints[startAt], text: `You have all six weapons; keys 1 to 6 change them. ${controlsHelp}`, button: 'Start' });
+    else if (saved?.year === year) this.showMessage({ title: 'Welcome back', text: `You are where you left off. ${controlsHelp}`, button: 'Continue', canStartOver: true });
     else this.showMessage({ title: 'The store is closed', text: `The mannequins have come alive, on five floors. The main floor teaches you how to fight them. If they get you, you start over. ${controlsHelp}`, button: 'Start' });
   }
 
@@ -111,6 +118,23 @@ export class MannequinGame {
     this.startFloor(0, landing);
     this.input.yaw = this.camera.rotation.y = Math.PI / 2;
     this.input.pitch = 0;
+  }
+
+  /** Goes straight to a late part of the game with every weapon, to try it out. */
+  private skipTo(startAt: StartingPoint) {
+    forgetGame();
+    this.clearThings();
+    this.practice = { ...noPractice };
+    this.weapons.reset(weapons.map(({ name }) => name), 'rocketLauncher', 100);
+    for (let challenge = 0; challenge < floorChallenges.length; challenge++) this.startFloor(challenge, landing);
+    this.input.yaw = this.camera.rotation.y = Math.PI / 2;
+    this.input.pitch = 0;
+    if (startAt === 'final-level') return;
+    for (const m of this.here) m.burst(new THREE.Vector3(), this.grid);
+    this.checkFloorCleared();
+    if (startAt === 'boss') return;
+    this.body.goTo(this.built, [5, holeCentre.south]);
+    this.openWall(this.boss!);
   }
 
   resize() {
@@ -286,7 +310,7 @@ export class MannequinGame {
   private strike({ caught, from, weapon, blast }: Hit<Mannequin | Boss>) {
     if (blast) this.sounds?.blast();
     caught.forEach((target, i) => {
-      if (target instanceof Boss) target.hit(weapon.damage);
+      if (target instanceof Boss) this.hitBoss(target, weapon, from);
       else this.hitMannequin(target, weapon, from);
       // A few voices at a time, one just after the other, so that each can be made out.
       if (i > 4 || (target.standing && this.untilNextUgh > 0)) return;
@@ -295,6 +319,15 @@ export class MannequinGame {
     if (caught.length && this.untilNextUgh <= 0) this.untilNextUgh = 0.35;
     if (this.boss && !this.boss.standing && this.phase === 'bossFight') this.phase = 'bossFalling';
     this.checkFloorCleared();
+  }
+
+  private hitBoss(boss: Boss, { damage }: Weapon, from: THREE.Vector3) {
+    const lost = boss.hit(damage, boss.middle.sub(from).setY(0).normalize(), this.grid);
+    if (!lost) return;
+    this.fire.explode(boss.middle);
+    this.sounds?.blast();
+    this.sounds?.clatter();
+    this.sounds?.argh(boss.voice);
   }
 
   private hitMannequin(m: Mannequin, { damage, bursts }: Weapon, from: THREE.Vector3) {
@@ -328,10 +361,10 @@ export class MannequinGame {
   }
 
   /** The nearest fallen mannequins become the boss; the others stay where they lie. */
-  private buildBoss(place: Point): Boss {
+  private buildBoss(place: Point, damage = 0): Boss {
     const nearest = [...this.here].sort((a, b) => levelDistance(a.place, place) - levelDistance(b.place, place)).slice(0, mannequinsInBoss);
     for (const m of nearest) m.finishFalling();
-    this.boss = new Boss(this.building, nearest, place, this.built.floor.elevation);
+    this.boss = new Boss(this.building, nearest, place, this.built.floor.elevation, damage);
     return this.boss;
   }
 
@@ -342,6 +375,7 @@ export class MannequinGame {
   private updateBoss(seconds: number) {
     const { boss } = this;
     if (!boss) return;
+    if ((this.phase === 'bossFight' || this.phase === 'bossFalling') && boss.screams(seconds)) this.sounds?.argh(boss.voice * (0.9 + Math.random() * 0.5));
     if (this.phase === 'bossAssembling' && boss.assemble(seconds)) {
       this.phase = 'bossFight';
       this.sounds?.argh(boss.voice);
@@ -487,10 +521,16 @@ export class MannequinGame {
     this.phase = saved.phase === 'riding' ? 'cleared' : saved.phase;
     if (this.elevator.contains(this.place)) this.elevator.setDoors(true);
     if (!saved.boss) return;
-    const boss = this.buildBoss(saved.boss.assembledAt);
+    const boss = this.buildBoss(saved.boss.assembledAt, saved.boss.damage);
     if (saved.phase === 'bossAssembling') return;
     boss.restore(saved.boss.place, saved.boss.damage);
     if (saved.phase === 'bossFight') return;
+    this.openWall(boss);
+  }
+
+  /** The boss is dead and has gone through the wall. */
+  private openWall(boss: Boss) {
+    boss.restore(boss.place, bossHealth);
     this.phase = 'wallOpen';
     this.ending = this.buildEnding(boss);
     this.ending.skipToHole();
