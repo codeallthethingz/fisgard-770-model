@@ -1,12 +1,15 @@
 import * as THREE from 'three';
-import { rectangle, type Point } from '../building-dimensions';
-import { elevatorCabin, elevatorShaft } from './departments';
+import { rectangle, type Point, type Rectangle } from '../building-dimensions';
+import { elevatorCabin, elevatorShaft, outerCabins } from './departments';
 import type { Obstacle } from './line-of-fire';
 import { elevatorDoorWidth, type BuiltFloor } from './store-floors';
 import { WalkingGrid } from './walking-grid';
 
 const doorSeconds = 1.1;
-const closedDoors: Obstacle = { ...rectangle(elevatorCabin.west - 0.12, elevatorCabin.north, elevatorCabin.west, elevatorCabin.south), isWall: true };
+const closedDoors = ({ west, north, south }: Rectangle): Obstacle => ({ ...rectangle(west - 0.12, north, west, south), isWall: true });
+const middleDoors = closedDoors(elevatorCabin);
+const outerDoors = outerCabins.map(closedDoors);
+const cabins = [outerCabins[0], elevatorCabin, outerCabins[1]];
 const lit = new THREE.MeshBasicMaterial({ color: 0x46ff5e });
 const unlit = new THREE.MeshBasicMaterial({ color: 0x9c3a30 });
 const plate = new THREE.MeshStandardMaterial({ color: 0x767f86, roughness: 0.4 });
@@ -39,16 +42,20 @@ function buildButton(text: string): { group: THREE.Group; knob: THREE.Mesh } {
   return { group, knob };
 }
 
-/** The middle elevator: doors that slide, a button outside to call it, and one inside to go up. */
+/** The middle elevator: doors that slide, a button outside to call it, and one inside to go up. The outer two only let mannequins out. */
 export class Elevator {
   readonly group = new THREE.Group();
   private hall = buildButton('CALL');
   private up = buildButton('▲ UP');
   private open = 0;
   private wanted = 0;
+  private outerOpen = 0;
+  private outerWanted = 0;
   private built: BuiltFloor | null = null;
-  /** The floor with the cabin open to it. Mannequins always use this one, so none gets stuck in the cabin. */
-  openGrid!: WalkingGrid;
+  /** The floor with the cabins open to it. Mannequins always use this one, so none gets stuck in a cabin. */
+  mannequinGrid!: WalkingGrid;
+  /** The floor with only the middle cabin open to it. */
+  private openGrid!: WalkingGrid;
   private shopGrid!: WalkingGrid;
   private walls: Obstacle[] = [];
   private cabinGrid = new WalkingGrid(elevatorCabin, [], 0.35);
@@ -64,22 +71,28 @@ export class Elevator {
   goTo(built: BuiltFloor) {
     this.restoreDoors();
     this.built = built;
-    this.open = this.wanted = 0;
     this.group.position.y = built.floor.elevation;
     const { west, north, east, south } = elevatorShaft;
-    const aroundCabin = [rectangle(west, north, east, elevatorCabin.north), rectangle(west, elevatorCabin.south, east, south), rectangle(elevatorCabin.east, north, east, south)];
-    this.walls = [...built.obstacles.filter((o) => o !== elevatorShaft), ...aroundCabin.map((wall) => ({ ...wall, isWall: true }))];
-    this.openGrid = new WalkingGrid(built.floor.extent, this.walls, 0.35);
+    const between = [north, ...cabins.flatMap((cabin) => [cabin.north, cabin.south]), south];
+    const aroundCabins = [0, 2, 4, 6].map((i) => rectangle(west, between[i], elevatorCabin.east, between[i + 1]));
+    this.walls = [...built.obstacles.filter((o) => o !== elevatorShaft), ...[...aroundCabins, rectangle(elevatorCabin.east, north, east, south)].map((wall) => ({ ...wall, isWall: true }))];
+    this.mannequinGrid = new WalkingGrid(built.floor.extent, this.walls, 0.35);
+    this.openGrid = new WalkingGrid(built.floor.extent, [...this.walls, ...outerCabins], 0.35);
     this.shopGrid = new WalkingGrid(built.floor.extent, built.obstacles, 0.35);
   }
 
   /** Puts the doors back as they are drawn outside the game. */
   restoreDoors() {
-    this.open = this.wanted = 0;
+    this.open = this.wanted = this.outerOpen = this.outerWanted = 0;
     this.slideDoors();
   }
 
   setDoors(open: boolean) { this.wanted = open ? 1 : 0; }
+  /** Opens or shuts all three elevators. */
+  setAllDoors(open: boolean) { this.wanted = this.outerWanted = open ? 1 : 0; }
+  get letsMannequinsOut() { return this.outerWanted === 1; }
+  /** Whether the way out of every cabin is free. */
+  get allOpen() { return this.isOpen && this.outerOpen > 0.85; }
   get isOpen() { return this.open > 0.85; }
   get isClosed() { return this.open === 0; }
 
@@ -89,26 +102,41 @@ export class Elevator {
 
   update(seconds: number) {
     const step = seconds / doorSeconds;
-    this.open = this.wanted > this.open ? Math.min(1, this.open + step) : Math.max(this.wanted, this.open - step);
+    const slide = (from: number, to: number) => (to > from ? Math.min(1, from + step) : Math.max(to, from - step));
+    this.open = slide(this.open, this.wanted);
+    this.outerOpen = slide(this.outerOpen, this.outerWanted);
     this.slideDoors();
   }
 
   private slideDoors() {
-    this.built?.elevatorDoors.forEach((door, i) => { door.position.z = 37 + (i ? 1 : -1) * (elevatorDoorWidth / 2 + this.open * 1.08); });
+    if (!this.built) return;
+    const place = (doors: THREE.Object3D[], { north, south }: Rectangle, open: number) => doors.forEach((door, i) => { door.position.z = (north + south) / 2 + (i ? 1 : -1) * (elevatorDoorWidth / 2 + open * 1.08); });
+    place(this.built.elevatorDoors, elevatorCabin, this.open);
+    this.built.outerElevatorDoors.forEach((doors, i) => place(doors, outerCabins[i], this.outerOpen));
   }
 
   contains([east, south]: Point) { return east > elevatorCabin.west + 0.36 && east < elevatorCabin.east && south > elevatorCabin.north && south < elevatorCabin.south; }
 
   /** Where the player can walk just now. */
   gridFor([east, south]: Point): WalkingGrid {
-    if (this.isOpen) return this.openGrid;
     const c = elevatorCabin;
+    // Mannequins come out of the elevators, and nobody goes in.
+    if (this.isOpen && (!this.letsMannequinsOut || east > c.west - 0.36)) return this.openGrid;
     // The doors have closed on whoever stands inside. Beside or behind the shaft is still the shop.
     return east > c.west && east < c.east && south > c.north && south < c.south ? this.cabinGrid : this.shopGrid;
   }
 
   /** What stops a shot: the walls round the cabin, and the doors until they are open. */
-  get shotObstacles(): Obstacle[] { return this.isOpen ? this.walls : [...this.walls, closedDoors]; }
+  get shotObstacles(): Obstacle[] { return [...this.walls, ...(this.isOpen ? [] : [middleDoors]), ...(this.outerOpen > 0.85 ? [] : outerDoors)]; }
+
+  /** Room for this many mannequins, packed into the three cabins. */
+  placesInCabins(count: number): Point[] {
+    return Array.from({ length: count }, (_, i): Point => {
+      const { west, north, south } = cabins[i % 3];
+      const inCabin = Math.floor(i / 3);
+      return [west + 0.5 + Math.floor(inCabin / 3) * 0.7, (north + south) / 2 + ((inCabin % 3) - 1) * 0.7];
+    });
+  }
 
   /** The button the player needs next: the one inside when they stand in the cabin. */
   nextButton([east, south]: Point): Point {

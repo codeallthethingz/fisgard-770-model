@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { Point, Rectangle } from '../building-dimensions';
 import type { BuiltFloor } from './store-floors';
 
-export interface Target { place: Point; middle: THREE.Vector3; radius: number; height: number }
+export interface Target { place: Point; middle: THREE.Vector3; radius: number; height: number; /** For one whose shape is not a simple post. */ isTouched?(at: THREE.Vector3, margin: number): boolean }
 
 /** What stands in the way. `isWall` marks a wall or door that its shape does not give away. */
 export interface Obstacle extends Rectangle { isWall?: boolean }
@@ -29,8 +29,16 @@ export function hasClearLine(built: Surroundings, from: THREE.Vector3, to: THREE
   return true;
 }
 
-export function touches({ place, radius, height }: Target, at: THREE.Vector3, floor: number, margin: number): boolean {
+export function touches(target: Target, at: THREE.Vector3, floor: number, margin: number): boolean {
+  if (target.isTouched) return target.isTouched(at, margin);
+  const { place, radius, height } = target;
   return Math.hypot(place[0] - at.x, place[1] - at.z) < radius + margin && at.y < floor + height + margin;
+}
+
+/** How near a bullet passes to a rod. */
+export function distanceToRod(from: THREE.Vector3, direction: THREE.Vector3, [a, b]: [THREE.Vector3, THREE.Vector3]): number {
+  // Rounding can make the square of a direct hit a little less than zero.
+  return Math.sqrt(Math.max(0, new THREE.Ray(from, direction).distanceSqToSegment(a, b)));
 }
 
 /** What a bullet strikes, nearest first, and where it ends. A piercing one goes on through every target to the wall. */

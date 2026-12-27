@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Push } from './burst-pieces';
+import { distanceToRod } from './line-of-fire';
 import type { Mannequin } from './mannequin';
 import { cannon, caughtInBlast, caughtInSweep } from './plasma-cannon';
 import { rocket } from './rocket';
@@ -46,9 +47,8 @@ function shotLength(eye: THREE.Vector3, { direction, end }: Line, floorElevation
 function alongShot(parts: FallenPart[], { eye, floorElevation }: View, line: Line): FallenPart[] {
   const { direction } = line;
   const length = shotLength(eye, line, floorElevation);
-  const ray = new THREE.Ray(eye, direction);
   const away = ({ middle }: FallenPart) => middle.distanceTo(eye);
-  return parts.filter((part) => away(part) < length + part.radius + 0.3 && Math.sqrt(ray.distanceSqToSegment(...part.ends)) < part.radius + aimingHelp).sort((a, b) => away(a) - away(b));
+  return parts.filter((part) => away(part) < length + part.radius + 0.3 && distanceToRod(eye, direction, part.ends) < part.radius + aimingHelp).sort((a, b) => away(a) - away(b));
 }
 
 /** The parts around the place where a bullet strikes a part or the floor. */

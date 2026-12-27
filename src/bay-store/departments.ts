@@ -26,6 +26,8 @@ export const departmentAreas: Rectangle[] = [
 export const elevatorShaft = rectangle(46.5, 30, 54, 44);
 /** The middle elevator can be entered. */
 export const elevatorCabin = rectangle(46.5, 35.9, 48.9, 38.1);
+/** The elevators on either side of it only open to let mannequins out. */
+export const outerCabins = [rectangle(46.5, 31.4, 48.9, 33.6), rectangle(46.5, 40.4, 48.9, 42.6)];
 export const elevatorLanding = rectangle(42, 30, 46.5, 44);
 
 const slab = 0.35;

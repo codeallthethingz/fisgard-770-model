@@ -9,6 +9,7 @@ import { buildFigure, jointMaterials } from './mannequin-figure';
 
 const up = new THREE.Vector3(0, 1, 0);
 const fallSeconds = 0.75;
+const slashSeconds = 0.4;
 
 /** `lies` is set when `from` is already the way it lies. */
 interface Fall { axis: THREE.Vector3; from: THREE.Quaternion; seconds: number; lies?: boolean }
@@ -31,6 +32,7 @@ export class Mannequin {
   private stride = Math.random() * 6;
   private damage = 0;
   private staggerFor = 0;
+  private slashFor = 0;
   private fall: Fall | null = null;
   private pieces: BurstPieces | null = null;
   /** Where the parts belong in the figure. */
@@ -78,6 +80,9 @@ export class Mannequin {
     arms[1].rotation.x = -1.4 - swing * 0.2;
     this.figure.rotation.y = Math.atan2(toward[0] - this.place[0], toward[1] - this.place[1]);
   }
+
+  /** Swings the machete down. */
+  slash() { this.slashFor = slashSeconds; }
 
   /** `fallToward` is the level direction it topples in if this kills it. */
   hit(damage: number, fallToward: THREE.Vector3) {
@@ -217,6 +222,11 @@ export class Mannequin {
     this.staggerFor = Math.max(0, this.staggerFor - seconds);
     if (!this.fall) {
       this.figure.rotation.x = -0.35 * this.staggerFor;
+      if (this.slashFor > 0) {
+        this.slashFor = Math.max(0, this.slashFor - seconds);
+        // Up over the head, then down.
+        this.parts.arms[0].rotation.x = -1.4 - 1.3 * Math.sin((2 * Math.PI * this.slashFor) / slashSeconds + Math.PI);
+      }
       return;
     }
     if (this.fall.seconds >= fallSeconds) return;

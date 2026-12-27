@@ -25,6 +25,8 @@ export class GameSounds {
     this.tone('sawtooth', 120, 28, 0.9, 0.22);
     this.noise(0.7, 0.2);
   }
+  /** A shot that does no harm. */
+  ricochet() { this.tone('triangle', 2600, 900, 0.16, 0.07); }
   clatter() { this.noise(0.12, 0.1); }
   crash() {
     this.tone('sawtooth', 90, 22, 1.6, 0.3);

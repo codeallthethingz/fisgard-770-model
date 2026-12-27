@@ -48,6 +48,8 @@ export class GameScreen {
     element('game-message').classList.toggle('beside-dinner', besideDinner);
     element('game-message').hidden = false;
   }
+  /** Presses the first button of the message. */
+  pressButton() { element('game-resume').click(); }
   hideMessage() { element('game-message').hidden = true; }
 
   /** Shows what the elevator operator says, long enough to read. */

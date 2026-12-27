@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { groundElevation, type Point } from '../building-dimensions';
-import { bossHealth, bossLosses } from './floor-challenges';
+import { BossRailGun } from './boss-rail-gun';
+import { bossHealth, bossLimbs, type BossLimb } from './floor-challenges';
 import { HealthBar } from './health-bar';
+import { distanceToRod } from './line-of-fire';
 import type { WalkingGrid } from './walking-grid';
 
 const assemblySeconds = 3;
@@ -26,6 +28,17 @@ export const mannequinsInBoss = slots.length;
  */
 export interface BossPart { figure: THREE.Object3D; gather(share: number): void; tearOff(away: THREE.Vector3, grid: WalkingGrid): void }
 
+/** Where each limb can be hit: from one end to the other in its group, and how thick it is. The bar floats at `bar`. */
+const shapes: Record<BossLimb, { group: Limb; ends: [THREE.Vector3, THREE.Vector3]; radius: number; bar: [number, number, number] }> = {
+  bareArm: { group: 'leftArm', ends: [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -1.75, 0)], radius: 0.4, bar: [-1.35, 3.75, 0] },
+  gunArm: { group: 'rightArm', ends: [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -1.75, 0)], radius: 0.4, bar: [1.35, 3.75, 0] },
+  leg: { group: 'rightLeg', ends: [new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, -hip, 0)], radius: 0.4, bar: [1.25, 1.2, 0.3] },
+  head: { group: 'body', ends: [new THREE.Vector3(0, 3.55, 0.05), new THREE.Vector3(0, 4.45, 0.05)], radius: 0.4, bar: [0, 4.85, 0] },
+};
+const trunk = [new THREE.Vector3(0, 1.7, 0), new THREE.Vector3(0, 3.3, 0)];
+/** Makes the limbs a little easier to hit than they look. */
+const aimingHelp = 0.15;
+
 /** A giant put together from mannequins that were killed. */
 export class Boss {
   readonly group = new THREE.Group();
@@ -35,13 +48,14 @@ export class Boss {
   untilNextBlow = 0;
   readonly assembledAt: Point;
   private limbs: Record<Limb, THREE.Group>;
-  private limps = false;
+  private gun: BossRailGun;
   private untilNextScream = 0;
   private pieces: { index: number; mannequin: BossPart; figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
-  private bar = new HealthBar(2.2, 0.16);
+  private bars = bossLimbs.map(({ limb }) => ({ limb, bar: new HealthBar(1.1, 0.13) }));
   damage = 0;
   private assembled = 0;
   private stride = 0;
+  private hopHeight = 0;
   private flinch = 0;
   private velocity = new THREE.Vector3(-7, 2.5, 0);
 
@@ -55,13 +69,16 @@ export class Boss {
       return group;
     };
     this.limbs = { body: limb(0, 0), leftLeg: limb(-0.36, hip), rightLeg: limb(0.36, hip), leftArm: limb(-0.72, shoulder), rightArm: limb(0.72, shoulder) };
-    this.bar.group.position.y = 4.75;
-    this.bar.group.visible = false;
-    this.group.add(this.bar.group);
+    for (const { limb: name, bar } of this.bars) {
+      bar.group.position.set(...shapes[name].bar);
+      bar.group.visible = false;
+      this.group.add(bar.group);
+    }
+    this.gun = new BossRailGun(building, this.limbs.rightArm);
     building.add(this.group);
     this.moveTo(place);
-    const lost = bossLosses.filter(({ atDamage }) => damage >= atDamage);
-    this.limps = lost.some(({ makesItLimp }) => makesItLimp);
+    this.damage = damage;
+    const lost = bossLimbs.filter(({ limb: name }) => this.healthOf(name) <= 0);
     slots.forEach((to, i) => {
       if (!mannequins[i] || lost.some((loss) => loss.slots.includes(i))) return;
       const { figure } = mannequins[i];
@@ -70,10 +87,69 @@ export class Boss {
     });
   }
 
-  /** Metres a second. With a damaged leg it lurches forward and then drags that leg after it. */
-  get speed() { return this.limps ? 1.55 + 0.75 * Math.sin(this.stride) : 2.1; }
+  /** What a limb has left. Damage goes to one limb after another. */
+  private healthOf(limb: BossLimb) {
+    let left = this.damage;
+    for (const { limb: name, health } of bossLimbs) {
+      if (name === limb) return Math.max(0, health - left);
+      left = Math.max(0, left - health);
+    }
+    return 0;
+  }
+  private has(limb: BossLimb) { return this.healthOf(limb) > 0; }
+  /** The only limb that can be harmed now. */
+  get nextLimb(): BossLimb | null { return bossLimbs.find(({ limb }) => this.has(limb))?.limb ?? null; }
+
+  /** Metres a second. It runs once both arms are gone, and hops when it has one leg. */
+  get speed() { return !this.has('leg') ? 3.4 * Math.abs(Math.sin(this.stride)) : this.has('gunArm') ? 2.1 : 3; }
   get standing() { return this.damage < bossHealth; }
   get middle() { return new THREE.Vector3(this.place[0], this.floor + 1.9, this.place[1]); }
+
+  /** A place on a limb, in the building. */
+  private inBuilding(group: Limb, place: THREE.Vector3) { return this.building.worldToLocal(this.limbs[group].localToWorld(place.clone())); }
+  /** The middle of the limb that has to be shot off next. */
+  get weakSpot() {
+    if (!this.nextLimb) return this.middle;
+    const { group, ends: [a, b] } = shapes[this.nextLimb];
+    this.group.updateWorldMatrix(true, true);
+    return this.inBuilding(group, a.clone().lerp(b, 0.5));
+  }
+
+  isTouched(at: THREE.Vector3, margin: number): boolean {
+    if (Math.hypot(at.x - this.place[0], at.z - this.place[1]) > 2.6 || at.y > this.floor + 5) return false;
+    this.group.updateWorldMatrix(true, true);
+    const near = (group: Limb, [a, b]: THREE.Vector3[], radius: number) => new THREE.Line3(this.inBuilding(group, a), this.inBuilding(group, b)).closestPointToPoint(at, true, new THREE.Vector3()).distanceTo(at) < radius + margin;
+    return near('body', trunk, 0.55) || near('leftLeg', shapes.leg.ends, 0.4) || bossLimbs.some(({ limb }) => this.has(limb) && near(shapes[limb].group, shapes[limb].ends, shapes[limb].radius));
+  }
+
+  /** Whether a bullet goes through the limb that has to be shot off next. */
+  isWeakAlong(from: THREE.Vector3, direction: THREE.Vector3): boolean {
+    if (!this.nextLimb) return false;
+    const { group, ends: [a, b], radius } = shapes[this.nextLimb];
+    this.group.updateWorldMatrix(true, true);
+    return distanceToRod(from, direction, [this.inBuilding(group, a), this.inBuilding(group, b)]) < radius + aimingHelp;
+  }
+
+  /** Aims and fires its rail gun at the player, who is null while something hides them. Returns the shot when it goes off. */
+  updateGun(seconds: number, player: THREE.Vector3 | null) {
+    if (!this.has('gunArm')) return null;
+    if (this.gun.isAiming) {
+      const { aimedAt } = this.gun;
+      this.group.rotation.y = Math.atan2(aimedAt.x - this.place[0], aimedAt.z - this.place[1]);
+      this.limbs.rightArm.rotation.x = -Math.atan2(Math.hypot(aimedAt.x - this.place[0], aimedAt.z - this.place[1]), this.floor + shoulder - aimedAt.y);
+    }
+    return this.gun.update(seconds, player);
+  }
+  get isAiming() { return this.gun.isAiming; }
+
+  private showBars() {
+    const next = this.nextLimb;
+    for (const { limb, bar } of this.bars) {
+      bar.group.visible = this.has(limb);
+      bar.show(this.healthOf(limb) / bossLimbs.find((l) => l.limb === limb)!.health, limb !== next);
+    }
+    this.gun.model.visible = this.has('gunArm');
+  }
 
   /** Pulls the pieces together. Returns true once they are in place. */
   assemble(seconds: number): boolean {
@@ -86,29 +162,32 @@ export class Boss {
       figure.quaternion.slerpQuaternions(rotation, new THREE.Quaternion().setFromEuler(to.rotation), share);
       figure.scale.setScalar(1 + (to.scale - 1) * share);
     });
-    this.bar.group.visible = this.assembled >= assemblySeconds;
-    return this.bar.group.visible;
+    const done = this.assembled >= assemblySeconds;
+    if (done) this.showBars();
+    return done;
   }
 
   moveTo(place: Point) {
     this.place = place;
-    this.group.position.set(place[0], this.floor, place[1]);
+    this.group.position.set(place[0], this.floor + this.hopHeight, place[1]);
   }
 
   /** Returns true when a foot comes down. */
   walk(seconds: number, toward: Point): boolean {
     const before = Math.sin(this.stride);
-    this.stride += seconds * (this.limps ? 3.1 : 4);
+    const hops = !this.has('leg');
+    this.stride += seconds * (hops ? 5 : this.has('gunArm') ? 4 : 5.5);
     const swing = Math.sin(this.stride);
     this.limbs.leftLeg.rotation.x = swing * 0.45;
-    this.limbs.rightLeg.rotation.x = -swing * (this.limps ? 0.16 : 0.45);
+    this.limbs.rightLeg.rotation.x = -swing * 0.45;
     this.limbs.leftArm.rotation.x = -1.1 + swing * 0.35;
     this.limbs.rightArm.rotation.x = -1.1 - swing * 0.35;
     this.limbs.body.rotation.z = swing * 0.04;
-    // It sinks and leans over the bad leg each time it has to stand on it.
-    const sink = this.limps ? Math.max(0, -swing) : 0;
-    this.group.position.y = this.floor - sink * 0.2;
-    this.group.rotation.z = -sink * 0.16;
+    // On one leg it leaps, and leans over that leg to stay up.
+    this.hopHeight = hops ? 0.4 * Math.abs(swing) : 0;
+    this.group.position.y = this.floor + this.hopHeight;
+    this.group.rotation.z = hops ? 0.14 + 0.05 * swing : 0;
+    if (hops) this.limbs.leftLeg.rotation.x = 0.3 * Math.cos(2 * this.stride);
     this.flinch = Math.max(0, this.flinch - seconds);
     this.group.rotation.x = 0;
     this.group.rotation.y = Math.atan2(toward[0] - this.place[0], toward[1] - this.place[1]);
@@ -116,29 +195,29 @@ export class Boss {
     return Math.sign(before) !== Math.sign(swing);
   }
 
-  /** `away` is the level direction of the shot. Returns whether something blew off. */
+  /** Harms the next limb. `away` is the level direction of the shot. Returns whether the limb came off. */
   hit(damage: number, away: THREE.Vector3, grid: WalkingGrid): boolean {
-    const before = this.damage;
-    this.damage += damage;
+    const limb = this.nextLimb;
+    if (!limb) return false;
+    // What is left over does not reach the limb after it.
+    this.damage += Math.min(damage, this.healthOf(limb));
     this.flinch = 0.4;
-    this.bar.show(1 - this.damage / bossHealth);
-    if (!this.standing) this.bar.group.visible = false;
-    const losses = bossLosses.filter(({ atDamage }) => before < atDamage && this.damage >= atDamage);
-    for (const { slots: lost, makesItLimp } of losses) {
-      this.limps ||= !!makesItLimp;
-      for (const { index, mannequin, figure } of this.pieces) {
-        if (!lost.includes(index)) continue;
-        this.building.attach(figure);
-        mannequin.tearOff(away, grid);
-      }
-      this.pieces = this.pieces.filter(({ index }) => !lost.includes(index));
+    this.showBars();
+    if (this.has(limb)) return false;
+    if (limb === 'gunArm') this.gun.lose();
+    const { slots: lost } = bossLimbs.find((l) => l.limb === limb)!;
+    for (const { index, mannequin, figure } of this.pieces) {
+      if (!lost.includes(index)) continue;
+      this.building.attach(figure);
+      mannequin.tearOff(away, grid);
     }
-    return losses.length > 0;
+    this.pieces = this.pieces.filter(({ index }) => !lost.includes(index));
+    return true;
   }
 
-  /** While it limps it keeps screaming. Returns true when the next scream begins. */
+  /** On one leg it keeps screaming. Returns true when the next scream begins. */
   screams(seconds: number): boolean {
-    if (!this.limps || (this.untilNextScream -= seconds) > 0) return false;
+    if (this.has('leg') || (this.untilNextScream -= seconds) > 0) return false;
     this.untilNextScream = 1.7 + Math.random() * 1.2;
     return true;
   }
@@ -148,8 +227,12 @@ export class Boss {
     this.assemble(assemblySeconds);
     this.moveTo(place);
     this.damage = damage;
-    this.bar.show(1 - damage / bossHealth);
-    this.bar.group.visible = this.standing;
+    this.showBars();
+  }
+
+  remove() {
+    this.gun.remove();
+    this.group.removeFromParent();
   }
 
   /** Tumbles from the hole to the street and stays there. */

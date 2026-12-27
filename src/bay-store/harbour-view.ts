@@ -5,19 +5,25 @@ export const waterLevel = 16.5;
 /** The photographs stand in a ring round this place. */
 export const ring = { centre: new THREE.Vector2(-110, 45), radius: 260, height: 102 };
 /** Where the left edge of the ring picture is, in degrees clockwise from north. The Empress is then straight out from the hole. */
-const pictureStartsAt = 232;
+export const pictureStartsAt = 232;
 /** Low over Wharf Street, so that it glitters on the water. */
 export const sunDirection = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(63), THREE.MathUtils.degToRad(180 - 212));
 
 const files = ['harbour-1.webp', 'harbour-2.webp', 'harbour-reflection.webp'];
-let textures: Promise<THREE.Texture[]> | null = null;
-/** Loads the pictures once; later calls get the same ones. */
-export const loadHarbourPictures = () => (textures ??= Promise.all(files.map(async (file) => {
+const textures = new Map<string, Promise<THREE.Texture>>();
+/** Loads a picture once; later calls get the same one. */
+function loadPicture(file: string) {
+  if (!textures.has(file)) textures.set(file, load(file));
+  return textures.get(file)!;
+}
+async function load(file: string) {
   const texture = await new THREE.TextureLoader().loadAsync(`photos/${file}`);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
-})));
+}
+export const loadHarbourPictures = () => Promise.all(files.map(loadPicture));
+export const loadReflection = () => loadPicture(files[2]);
 
 /** The sky above the photographs. Up to their top it has the colour that they end in. */
 export const skyColour = /* glsl */ `
