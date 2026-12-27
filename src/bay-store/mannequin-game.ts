@@ -49,6 +49,8 @@ export class MannequinGame {
   private sounds: GameSounds | null = null;
   private fire: WeaponFire;
   private pickups: WeaponPickups;
+  /** Until the player presses Start, which announces the main floor. */
+  private isNewGame = false;
   private pursuit!: MannequinPursuit;
   private elevator = new Elevator();
   private floors: BuiltFloor[] = [];
@@ -118,6 +120,7 @@ export class MannequinGame {
     this.practice = { ...noPractice };
     this.weapons.reset([], null, 100);
     this.startFloor(0, landing);
+    this.isNewGame = true;
     this.input.yaw = this.camera.rotation.y = Math.PI / 2;
     this.input.pitch = 0;
   }
@@ -125,6 +128,7 @@ export class MannequinGame {
   /** Goes straight to a late part of the game with every weapon, to try it out. */
   private skipTo(startAt: StartingPoint) {
     forgetGame();
+    this.isNewGame = false;
     this.clearThings();
     this.practice = { ...noPractice };
     this.weapons.reset(weapons.map(({ name }) => name), 'rocketLauncher', 100);
@@ -246,7 +250,7 @@ export class MannequinGame {
 
   /** The elevator operator calls out what the floor sells. */
   private announceFloor() {
-    const text = floorAnnouncement(this.built.floor, this.year, this.challenge === floorChallenges.length - 1);
+    const text = floorAnnouncement(this.built.floor, this.year, this.challenge);
     void this.sounds?.announce(announcementRecording(this.built.floor, this.year));
     this.screen.announce(text);
   }
@@ -518,6 +522,7 @@ export class MannequinGame {
   }
 
   private restore(saved: SavedGame) {
+    this.isNewGame = false;
     this.clearThings();
     this.practice = { ...saved.practice };
     // The floors below come first, as their bodies can be seen from the mezzanine.
@@ -556,6 +561,8 @@ export class MannequinGame {
     this.paused = false;
     this.screen.hideMessage();
     this.input.capture();
+    if (this.isNewGame) this.announceFloor();
+    this.isNewGame = false;
   }
 
   private showMessage(message: Message) {
