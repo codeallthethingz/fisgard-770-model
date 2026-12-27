@@ -4,7 +4,9 @@ import { createStage } from '../stage';
 import { buildStreets } from '../streets';
 import { storeFloors, type StoreYear } from './departments';
 import { MannequinGame } from './mannequin-game';
+import { PhotoOverlay } from '../photo-overlay';
 import { buildStore } from './store-floors';
+import { storePhotos } from './store-photos';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -16,11 +18,24 @@ export function createStoreView() {
   let year: StoreYear = 1921;
   let shownFloor: number | null = null;
   let store = buildStore(year);
+  let photoOverlay = overlayPhotos();
+  const photoButton = element<HTMLButtonElement>('store-photo-toggle');
   const game = new MannequinGame(renderer, scene, building, () => {
     stage.controls.enabled = true;
     stage.resize();
     showFloor(shownFloor, true);
   });
+
+  function overlayPhotos() {
+    return new PhotoOverlay({ ...store.floors.map((f) => f.group), [store.floors.length]: store.roof }, storePhotos[year].photos);
+  }
+
+  function showPhotos() {
+    const shown = photoButton.getAttribute('aria-pressed') === 'true';
+    photoOverlay.setStrength(shown ? 1 : 0);
+    element('store-photo-note').hidden = !shown;
+    element('store-photo-note').textContent = storePhotos[year].note;
+  }
 
   function addStore() {
     for (const { group, ceiling, hangingSigns, nameLabels } of store.floors) building.add(group, ceiling, hangingSigns, nameLabels);
@@ -28,6 +43,7 @@ export function createStoreView() {
   }
 
   function removeStore() {
+    photoOverlay.dispose();
     const parts = [store.roof, ...store.floors.flatMap((f) => [f.group, f.ceiling, f.hangingSigns, f.nameLabels])];
     for (const part of parts) {
       building.remove(part);
@@ -58,7 +74,7 @@ export function createStoreView() {
     fillDirectory();
     element('store-directory').scrollTop = 0;
     const distance = Math.max(1, 1.95 / camera.aspect);
-    if (index === null) stage.flyTo(new THREE.Vector3(-72, 48, 88).multiplyScalar(distance), new THREE.Vector3(0, 7, 0), atOnce);
+    if (index === null) stage.flyTo(new THREE.Vector3(-72, 48, photoButton.getAttribute('aria-pressed') === 'true' && year === 1977 ? -88 : 88).multiplyScalar(distance), new THREE.Vector3(0, 7, 0), atOnce);
     else {
       const height = storeFloors[index].elevation - floorElevation[1];
       stage.flyTo(new THREE.Vector3(-14 * distance, height + 105 * distance, 72 * distance), new THREE.Vector3(0, height, 0), atOnce);
@@ -69,6 +85,8 @@ export function createStoreView() {
     removeStore();
     year = next;
     store = buildStore(year);
+    photoOverlay = overlayPhotos();
+    showPhotos();
     addStore();
     document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(year))));
     showFloor(shownFloor);
@@ -83,6 +101,12 @@ export function createStoreView() {
   addFloorButton(null, 'Whole store');
   for (let i = storeFloors.length - 1; i >= 0; i--) addFloorButton(i, storeFloors[i].name);
   document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.addEventListener('click', () => showYear(Number(button.dataset.year) as StoreYear)));
+  photoButton.addEventListener('click', () => {
+    const shown = photoButton.getAttribute('aria-pressed') !== 'true';
+    photoButton.setAttribute('aria-pressed', String(shown));
+    showPhotos();
+    if (shown) showFloor(null);
+  });
   element('play-game').addEventListener('click', () => {
     store.roof.visible = false;
     streets.visible = false;

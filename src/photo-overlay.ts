@@ -4,12 +4,12 @@ import { materials } from './materials';
 
 /** Where a point of the model falls in a photo, from 0 to 1, or null when this photo does not cover that face. */
 type Projection = (centre: THREE.Vector3, normal: THREE.Vector3, level: number) => ((point: THREE.Vector3) => [number, number]) | null;
-interface OverlayPhoto { file: string; project: Projection }
+export interface OverlayPhoto { file: string; project: Projection }
 
 const contains = (r: Rectangle, p: THREE.Vector3) => p.x > r.west && p.x < r.east && p.z > r.north && p.z < r.south;
 
-/** The wall photos were straightened by scripts/prepare-photos.py to exactly these ranges in metres. */
-function wallPhoto(file: string, outward: THREE.Vector3, at: number, depth: [number, number], along: [number, number], height: [number, number]): OverlayPhoto {
+/** The wall photos were straightened by the scripts folder to exactly these ranges in metres. */
+export function wallPhoto(file: string, outward: THREE.Vector3, at: number, depth: [number, number], along: [number, number], height: [number, number]): OverlayPhoto {
   const position = (p: THREE.Vector3) => (outward.x ? p.z : p.x);
   return {
     file,
@@ -38,7 +38,7 @@ const aerialPhoto: OverlayPhoto = {
   },
 };
 
-const photos: OverlayPhoto[] = [
+export const photosOfToday: OverlayPhoto[] = [
   wallPhoto('douglas-straightened.webp', new THREE.Vector3(-1, 0, 0), 0, [-0.5, 1.2], [0, outline.south], [16.5, 42.3]),
   wallPhoto('fisgard-straightened.webp', new THREE.Vector3(0, 0, 1), outline.south, [-0.5, 1.2], [0, outline.east], [16.5, 42.3]),
   wallPhoto('courtyard-west-straightened.webp', new THREE.Vector3(1, 0, 0), courtyard.west, [-0.3, 2.5], [courtyard.north, courtyard.south], [floorElevation[2], floorElevation[5]]),
@@ -50,7 +50,7 @@ export class PhotoOverlay {
   private materials: THREE.MeshBasicMaterial[] = [];
   private meshes: THREE.Mesh[] = [];
 
-  constructor(groups: Record<number, THREE.Object3D>) {
+  constructor(groups: Record<number, THREE.Object3D>, photos: OverlayPhoto[]) {
     const loader = new THREE.TextureLoader();
     for (const photo of photos) {
       const map = loader.load(`photos/${photo.file}`);
@@ -73,6 +73,17 @@ export class PhotoOverlay {
   setStrength(strength: number) {
     for (const material of this.materials) material.opacity = strength;
     for (const mesh of this.meshes) mesh.visible = strength > 0;
+  }
+
+  dispose() {
+    for (const material of this.materials) {
+      material.map?.dispose();
+      material.dispose();
+    }
+    for (const mesh of this.meshes) {
+      mesh.removeFromParent();
+      mesh.geometry.dispose();
+    }
   }
 }
 

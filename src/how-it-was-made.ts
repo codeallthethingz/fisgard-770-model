@@ -8,6 +8,9 @@ const unit313 = { credit: 'Listing of unit 313, Julia Abraham', link: 'https://w
 const aerial = { credit: 'Capital Regional District, 2021', link: 'https://mapservices.crd.bc.ca/arcgis/rest/services/OrthoImagery2021/MapServer' };
 const laser = { credit: 'Natural Resources Canada, 2018 scan', link: 'https://open.canada.ca/data/en/dataset/957782bf-847c-4644-a757-e383c0057995' };
 
+const beaver = { credit: 'The Beaver, October 1921', link: 'https://archive.org/details/sim_canadas-history_1921-10_2_1' };
+const cityArchives = { credit: 'City of Victoria Archives, M07644, as shown by Storeys', link: 'https://storeys.com/hudson-bay-buildings-architectural-icons/' };
+
 const steps: Step[] = [
   {
     title: 'Outline and roof, from above',
@@ -54,8 +57,11 @@ const steps: Step[] = [
   },
   {
     title: 'The Bay store',
-    text: 'The store’s newspaper ads print the floor under each item. Six ads from September and October 1921, when the store opened, and two from March 1977 gave the departments. The scans are hard to read in places: furniture on the fourth floor in 1921 rests on a smudged label. The company magazine describes the opening and the restaurant. Where each department stood on its floor, the counters and racks, the elevators, the mezzanine’s size and the lower floor’s depth are invented. The street fronts are today’s, including the part of the building added in 1939.',
-    pictures: [],
+    text: 'The store’s newspaper ads print the floor under each item. Six ads from September and October 1921, when the store opened, and two from March 1977 gave the departments. The scans are hard to read in places: furniture on the fourth floor in 1921 rests on a smudged label. The company magazine describes the opening and the restaurant. Where each department stood on its floor, the counters and racks, the elevators, the mezzanine’s size and the lower floor’s depth are invented. The street fronts are today’s, including the part of the building added in 1939. The photo overlay uses the magazine’s cover for 1921 and a photo from 20 May 1959 for 1977, as none from the 1970s was found.',
+    pictures: [
+      { file: 'store-1921.jpg', caption: 'The new store on the company magazine’s cover, seen from Douglas and Fisgard. The printers retouched it', ...beaver },
+      { file: 'store-1959.jpg', caption: 'The store on 20 May 1959, seen from Douglas and Herald', ...cityArchives },
+    ],
     documents: [
       { name: 'Daily Colonist, 18 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_14' },
       { name: '28 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_22' },

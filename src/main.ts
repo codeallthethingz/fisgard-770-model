@@ -4,7 +4,7 @@ import { buildPlates, paintPlate, type ApartmentPlate } from './apartment-plates
 import { floorElevation, groundElevation, outline } from './building-dimensions';
 import { buildLevels } from './building';
 import { fillHowItWasMade } from './how-it-was-made';
-import { PhotoOverlay } from './photo-overlay';
+import { PhotoOverlay, photosOfToday } from './photo-overlay';
 import { createStage } from './stage';
 import { buildStreets } from './streets';
 import { createStoreView } from './bay-store/store-view';
@@ -20,7 +20,7 @@ const streets = new THREE.Group();
 streets.add(buildStreets());
 building.add(streets);
 const levels = buildLevels();
-const photoOverlay = new PhotoOverlay({ 0: streets, ...levels });
+const photoOverlay = new PhotoOverlay({ 0: streets, ...levels }, photosOfToday);
 const platesByLevel: Record<number, ApartmentPlate[]> = {};
 const plateGroups: Record<number, THREE.Group> = {};
 for (const [level, group] of Object.entries(levels)) {
