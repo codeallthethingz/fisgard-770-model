@@ -87,6 +87,12 @@ export class WalkingGrid {
     });
   }
 
+  /** The open place nearest to a point, however far that is. */
+  nearestPlace(from: Point): Point | null {
+    const away = ([east, south]: Point) => Math.hypot(east - from[0], south - from[1]);
+    return this.openPlaces().reduce<Point | null>((best, at) => (best && away(best) <= away(at) ? best : at), null);
+  }
+
   openPlaces(): Point[] {
     return Array.from(this.blocked.keys()).filter((i) => !this.blocked[i]).map((i) => this.centre(i));
   }

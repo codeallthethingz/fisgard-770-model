@@ -6,7 +6,7 @@ import { instructionFor, knowsTheControls, type Progress } from './instructions'
 import { withoutOpening, holeCentre } from './wall-hole';
 import { floorElevation } from '../building-dimensions';
 
-const start: Progress = { phase: 'fighting', isFirstFloor: true, metresWalked: 0, radiansTurned: 0, shotsFired: 0, killed: 0, left: 8, doorsOpen: false, inCabin: false };
+const start: Progress = { phase: 'fighting', isFirstFloor: true, metresWalked: 0, radiansTurned: 0, jumps: 0, shotsFired: 0, killed: 0, left: 8, doorsOpen: false, inCabin: false };
 
 describe('floorChallenges', () => {
   it('starts on the main floor and gets harder on every floor', () => {
@@ -25,17 +25,17 @@ describe('floorChallenges', () => {
 });
 
 describe('the tutorial', () => {
-  it('explains walking, looking, firing, killing and the elevator in turn', () => {
+  it('explains walking, looking, jumping, firing, killing and the elevator in turn', () => {
     const steps: [Partial<Progress>, RegExp][] = [
-      [{}, /walk/i], [{ metresWalked: 5 }, /look around/i], [{ radiansTurned: 2 }, /fire/i], [{ shotsFired: 1 }, /kill a mannequin/i],
+      [{}, /walk/i], [{ metresWalked: 5 }, /look around/i], [{ radiansTurned: 2 }, /jump/i], [{ jumps: 1 }, /fire/i], [{ shotsFired: 1 }, /kill a mannequin/i],
       [{ killed: 1, left: 7 }, /other 7/], [{ phase: 'cleared', left: 0 }, /green button/], [{ doorsOpen: true }, /walk into/i], [{ inCabin: true }, /UP button/],
     ];
     let progress = start;
     for (const [change, text] of steps) expect(instructionFor((progress = { ...progress, ...change }))).toMatch(text);
   });
-  it('keeps the mannequins asleep until the player has walked, looked and fired', () => {
-    expect(knowsTheControls({ ...start, metresWalked: 5, radiansTurned: 2 })).toBe(false);
-    expect(knowsTheControls({ ...start, metresWalked: 5, radiansTurned: 2, shotsFired: 1 })).toBe(true);
+  it('keeps the mannequins asleep until the player has walked, looked, jumped and fired', () => {
+    expect(knowsTheControls({ ...start, metresWalked: 5, radiansTurned: 2, shotsFired: 1 })).toBe(false);
+    expect(knowsTheControls({ ...start, metresWalked: 5, radiansTurned: 2, jumps: 1, shotsFired: 1 })).toBe(true);
   });
   it('is not repeated on later floors', () => expect(instructionFor({ ...start, isFirstFloor: false })).toBe(''));
 });

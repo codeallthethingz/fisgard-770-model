@@ -1,10 +1,14 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
 import { HealthBar } from './health-bar';
+import type { SavedMannequin } from './saved-game';
 import { buildFigure, jointMaterials } from './mannequin-figure';
 
 const up = new THREE.Vector3(0, 1, 0);
 const fallSeconds = 0.75;
+
+/** `lies` is set when `from` is already the way it lies. */
+interface Fall { axis: THREE.Vector3; from: THREE.Quaternion; seconds: number; lies?: boolean }
 
 /** A shop mannequin: stands still until woken, walks stiffly, staggers when hit, and falls down for good when killed. */
 export class Mannequin {
@@ -19,7 +23,7 @@ export class Mannequin {
   private stride = Math.random() * 6;
   private hits = 0;
   private staggerFor = 0;
-  private fall: { axis: THREE.Vector3; from: THREE.Quaternion; seconds: number } | null = null;
+  private fall: Fall | null = null;
 
   constructor(public place: Point, private floor: number, private hitsToKill: number, speedFactor: number) {
     this.speed = (1.5 + Math.random() * 1.1) * speedFactor;
@@ -69,6 +73,39 @@ export class Mannequin {
     this.fall = { axis: new THREE.Vector3().crossVectors(up, fallToward).normalize(), from: this.figure.quaternion.clone(), seconds: 0 };
   }
 
+  save(): SavedMannequin {
+    const round = (value: number) => Math.round(value * 1000) / 1000;
+    const lying = this.fall && this.onGround(this.fall).toArray().map(round);
+    return { place: [round(this.place[0]), round(this.place[1])], hits: this.hits, awake: this.awake, lying };
+  }
+
+  restore({ hits, awake, lying }: SavedMannequin) {
+    this.hits = hits;
+    if (hits) this.bar.show(1 - hits / this.hitsToKill);
+    if (this.standing) {
+      if (awake) this.wake();
+      return;
+    }
+    this.awake = true;
+    this.bar.group.visible = false;
+    this.fall = { axis: up, from: new THREE.Quaternion(), seconds: fallSeconds };
+    if (lying) this.figure.quaternion.fromArray(lying);
+    this.figure.position.y = this.floor + 0.14;
+    this.fall.from.copy(this.figure.quaternion);
+    this.fall.lies = true;
+    this.poseLimbs(1);
+  }
+
+  /** How the figure is turned once it is down. */
+  private onGround({ axis, from, lies }: Fall) {
+    return lies ? from : new THREE.Quaternion().setFromAxisAngle(axis, Math.PI / 2).multiply(from);
+  }
+
+  private poseLimbs(share: number) {
+    this.parts.legs.forEach((leg, i) => { leg.rotation.x += (0.25 - i * 0.5 - leg.rotation.x) * share; });
+    this.parts.arms.forEach((arm, i) => { arm.rotation.x += (-0.5 - i * 1.8 - arm.rotation.x) * share; });
+  }
+
   /** Plays the stagger or the fall. Once down, it stays where it lies. */
   recoil(seconds: number) {
     this.staggerFor = Math.max(0, this.staggerFor - seconds);
@@ -83,7 +120,6 @@ export class Mannequin {
     const down = share ** 2.4;
     this.figure.quaternion.setFromAxisAngle(this.fall.axis, (down * Math.PI) / 2).multiply(this.fall.from);
     this.figure.position.y = this.floor + 0.14 * down;
-    this.parts.legs.forEach((leg, i) => { leg.rotation.x += (0.25 - i * 0.5 - leg.rotation.x) * share; });
-    this.parts.arms.forEach((arm, i) => { arm.rotation.x += (-0.5 - i * 1.8 - arm.rotation.x) * share; });
+    this.poseLimbs(share);
   }
 }

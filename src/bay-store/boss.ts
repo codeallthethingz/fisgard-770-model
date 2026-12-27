@@ -26,10 +26,11 @@ export class Boss {
   readonly speed = 2.1;
   readonly voice = 0.5;
   untilNextBlow = 0;
+  readonly assembledAt: Point;
   private limbs: Record<Limb, THREE.Group>;
   private pieces: { figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
   private bar = new HealthBar(2.2, 0.16);
-  private hits = 0;
+  hits = 0;
   private assembled = 0;
   private stride = 0;
   private flinch = 0;
@@ -37,6 +38,7 @@ export class Boss {
 
   /** `figures` are taken from wherever they lie in the building. */
   constructor(building: THREE.Object3D, figures: THREE.Object3D[], public place: Point, private floor: number) {
+    this.assembledAt = place;
     const limb = (x: number, y: number) => {
       const group = new THREE.Group();
       group.position.set(x, y, 0);
@@ -103,11 +105,13 @@ export class Boss {
     if (!this.standing) this.bar.group.visible = false;
   }
 
-  restart(place: Point) {
-    this.hits = 0;
-    this.untilNextBlow = 0;
-    this.bar.show(1);
+  /** Puts it back as it was in a saved game, in one piece. */
+  restore(place: Point, hits: number) {
+    this.assemble(assemblySeconds);
     this.moveTo(place);
+    this.hits = hits;
+    this.bar.show(1 - hits / bossHitsToKill);
+    this.bar.group.visible = this.standing;
   }
 
   /** Tumbles from the hole to the street and stays there. */

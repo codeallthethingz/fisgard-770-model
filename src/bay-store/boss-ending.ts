@@ -40,6 +40,13 @@ export class BossEnding {
     return true;
   }
 
+  /** Goes straight to the moment when the hole is there and everything has come down. */
+  skipToHole() {
+    this.boss.moveTo([holeCentre.east, holeCentre.south]);
+    this.charge(0);
+    for (let i = 0; i < 400; i++) this.update(1 / 40);
+  }
+
   private showNight() {
     this.scene.background = new THREE.Color(0x101a36);
     this.scene.traverse((light) => {

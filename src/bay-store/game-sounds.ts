@@ -14,6 +14,7 @@ export class GameSounds {
     this.noise(1.8, 0.45);
   }
   stomp() { this.tone('sine', 75, 30, 0.22, 0.3); }
+  jump() { this.tone('sine', 160, 330, 0.18, 0.07); }
   refuse() { this.tone('square', 130, 110, 0.25, 0.07); }
   wind() { this.noise(3.5, 0.12); }
   hurt() { this.tone('triangle', 180, 90, 0.18, 0.2); }

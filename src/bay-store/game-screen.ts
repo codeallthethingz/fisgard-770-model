@@ -1,0 +1,57 @@
+import { instructionFor, type Progress } from './instructions';
+
+const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+
+export const controlsHelp = 'W A S D or arrow keys to move, Shift to run, mouse to look, click to charge and fire. The space bar jumps, and presses the button you look at.';
+
+export interface Message { title: string; text: string; button: string; afterwards?: () => void; canStartOver?: boolean; besideDinner?: boolean }
+interface Status { floor: string; left: string; health: number; energy: number; armed: boolean; progress: Progress; /** Clockwise from straight ahead, in radians. */ direction: number | null }
+
+/** The words, bars and buttons over the game. */
+export class GameScreen {
+  private afterwards: () => void = () => undefined;
+
+  constructor(private actions: { resume(): void; startOver(): void; leave(): void }) {
+    element('game-resume').addEventListener('click', () => {
+      this.afterwards();
+      actions.resume();
+    });
+    element('game-start-over').addEventListener('click', () => {
+      this.actions.startOver();
+      actions.resume();
+    });
+    element('game-leave').addEventListener('click', () => actions.leave());
+  }
+
+  open(shown: boolean) {
+    document.body.classList.toggle('playing', shown);
+    element('game').hidden = !shown;
+  }
+
+  showMessage({ title, text, button, afterwards = () => undefined, canStartOver = false, besideDinner = false }: Message) {
+    this.afterwards = afterwards;
+    element('game-title').textContent = title;
+    element('game-text').textContent = text;
+    element('game-resume').textContent = button;
+    element('game-start-over').hidden = !canStartOver;
+    element('game-message').classList.toggle('beside-dinner', besideDinner);
+    element('game-message').hidden = false;
+  }
+  hideMessage() { element('game-message').hidden = true; }
+
+  flashHurt() { element('game-hurt').animate([{ opacity: 0.3 }, { opacity: 0 }], 350); }
+
+  showStatus({ floor, left, health, energy, armed, progress, direction }: Status) {
+    element('game-status').hidden = element('game-crosshair').hidden = !armed;
+    element('game-floor').textContent = floor;
+    element('game-left').textContent = left;
+    element<HTMLMeterElement>('game-health').value = health;
+    element<HTMLMeterElement>('game-energy').value = energy;
+    const instruction = instructionFor(progress);
+    // Written only when it changes, so that screen readers do not repeat it.
+    if (element('game-instruction').textContent !== instruction) element('game-instruction').textContent = instruction;
+    element('game-instruction').hidden = !instruction;
+    element('game-direction').hidden = direction === null;
+    if (direction !== null) element('game-direction').style.rotate = `${direction}rad`;
+  }
+}

@@ -7,6 +7,7 @@ import { MannequinGame } from './mannequin-game';
 import { InteriorPhotos, interiorNote } from './interior-photos';
 import { numberIn, type ViewState } from '../view-link';
 import { PhotoOverlay } from '../photo-overlay';
+import { readSavedGame, wasOpen } from './saved-game';
 import { buildStore } from './store-floors';
 import { storePhotos } from './store-photos';
 
@@ -80,6 +81,7 @@ export function createStoreView(address: URLSearchParams) {
     });
     document.querySelectorAll<HTMLButtonElement>('#store-floors button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.floor === String(index ?? 'all'))));
     document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(year))));
+    element('play-game').textContent = readSavedGame() ? 'Continue the game' : 'Fight the mannequins';
     fillDirectory();
     showPhotos();
   }
@@ -119,19 +121,24 @@ export function createStoreView(address: URLSearchParams) {
     photoButton.setAttribute('aria-pressed', String(!photosShown()));
     showPhotos();
   });
-  element('play-game').addEventListener('click', () => {
+  function playGame() {
+    const saved = readSavedGame();
+    if (saved && saved.year !== year) showYear(saved.year);
     store.roof.visible = streets.visible = false;
     photoOverlay.setStrength(0);
     interiorPhotos.show(null);
     stage.controls.enabled = false;
-    game.start(store.floors, { streets, roof: store.roof });
-  });
+    game.start(store.floors, { streets, roof: store.roof }, year);
+  }
+  element('play-game').addEventListener('click', playGame);
 
   addStore();
   stage.resize();
   photoButton.setAttribute('aria-pressed', String(address.get('photos') !== null));
   showFloor(shownFloor, true);
   stage.restoreCamera(address.get('camera'));
+  // A reload during the game goes back into it.
+  if (wasOpen() && readSavedGame()) playGame();
 
   let before = performance.now();
   return {
