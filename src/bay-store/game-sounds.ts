@@ -1,6 +1,7 @@
-/** Short synthesised sounds, so no audio files are needed. */
+/** Short synthesised sounds, and the recorded voice that announces the floors. */
 export class GameSounds {
   private context = new AudioContext();
+  private voice?: AudioBufferSourceNode;
 
   swing() { this.noise(0.16, 0.12); }
   chop() { this.tone('triangle', 210, 60, 0.14, 0.3); }
@@ -40,19 +41,17 @@ export class GameSounds {
   ugh(voice: number, delay = 0) { this.groan([[640, 480], [1190, 900], [2390, 2200]], 125 * voice, 80 * voice, 0.65, delay); }
   /** "Arrrrgh": a mannequin that dies. */
   argh(voice: number, delay = 0) { this.groan([[760, 460], [1150, 1250], [2500, 1550]], 190 * voice, 62 * voice, 1.35, delay); }
-  /** Speaks with the voice of the browser or the computer, where there is one. */
-  announce(text: string) {
-    if (!('speechSynthesis' in window)) return;
-    speechSynthesis.cancel();
-    const speech = new SpeechSynthesisUtterance(text);
-    speech.lang = 'en-CA';
-    speech.rate = 1.02;
-    speechSynthesis.speak(speech);
+  /** Plays a recorded voice from public/voice. */
+  async announce(recording: string) {
+    const file = await fetch(`voice/${recording}.m4a`);
+    if (!file.ok || this.context.state === 'closed') return;
+    const buffer = await this.context.decodeAudioData(await file.arrayBuffer());
+    this.voice?.stop();
+    this.voice = new AudioBufferSourceNode(this.context, { buffer });
+    this.voice.connect(this.context.destination);
+    this.voice.start();
   }
-  close() {
-    if ('speechSynthesis' in window) speechSynthesis.cancel();
-    void this.context.close();
-  }
+  close() { void this.context.close(); }
 
   /** A buzzing throat through the three resonances of a mouth, each gliding from one vowel to the next. */
   private groan(mouth: [from: number, to: number][], from: number, to: number, seconds: number, delay: number) {

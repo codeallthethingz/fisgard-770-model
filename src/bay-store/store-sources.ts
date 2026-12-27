@@ -5,6 +5,7 @@ const magazine1921 = { credit: 'The Beaver, October 1921', link: archive('sim_ca
 const magazine1932 = { credit: 'The Beaver, June 1932', link: archive('sim_canadas-history_1932-06_1') };
 const cityArchives = { credit: 'City of Victoria Archives, M07644, as shown by Storeys', link: 'https://storeys.com/hudson-bay-buildings-architectural-icons/' };
 const colonist = (date: string, item: string) => ({ credit: `Daily Colonist, ${date}`, link: archive(item) });
+const photograph = (file: string, name: string) => ({ name, link: `https://commons.wikimedia.org/wiki/File:${encodeURIComponent(file.replaceAll(' ', '_'))}` });
 const thisGame = { credit: 'Picture from the game' };
 
 /** The parts of "How it was made" about the old store and the game. */
@@ -41,13 +42,32 @@ export const storeSteps: Step[] = [
   },
   {
     title: 'The mannequin game',
-    text: 'The game runs in the same 3D model as the Bay store tab, so you fight between the counters of the year you chose. The floors are divided into half-metre squares; four times a second the game works out the shortest way to you from every square, and the mannequins follow it. A mannequin’s colour shows its kind: white ones are plain, blue ones take more hits, purple ones step out of your aim and walk to a spot behind you, and black ones do both. There are six weapons to collect. The BFG is modelled on the one from Doom: it charges, then fires a slow ball of plasma that also hits what is near its path. The machine gun and everything above it blow a mannequin into its ten parts, which fly apart and stay where they land. All sounds, groans included, are made by the browser as they play; there are no recordings. The game is saved in your browser every second. The figures are jointed shop mannequins built from simple shapes, and the boss is put together from the ones you knocked down. The elevators, the boss, the zip line and the dinner are invented.',
+    text: 'The game runs in the same 3D model as the Bay store tab, so you fight between the counters of the year you chose. The floors are divided into half-metre squares; four times a second the game works out the shortest way to you from every square, and the mannequins follow it. A mannequin’s colour shows its kind: white ones are plain, blue ones take more hits, purple ones step out of your aim and walk to a spot behind you, and black ones do both. There are six weapons to collect. The BFG is modelled on the one from Doom: it charges, then fires a slow ball of plasma that also hits what is near its path. The machine gun and everything above it blow a mannequin into its ten parts, which fly apart and stay where they land. The boss loses an arm, pieces of its trunk and half a leg as it takes damage. All sounds, groans included, are made by the browser as they play, except the woman who announces each floor: her lines were recorded with Kokoro, an open computer voice model. The game is saved in your browser every second. The figures are jointed shop mannequins built from simple shapes, and the boss is put together from the ones you knocked down. The elevators, the boss, the zip line, the pier and the dinner are invented.',
     pictures: [
       { file: 'game-main-floor.webp', caption: 'The main floor, where the game explains itself', ...thisGame },
       { file: 'game-weapons.webp', caption: 'The second floor after a fight with the rail gun', ...thisGame },
-      { file: 'game-elevator.webp', caption: 'The elevator to the next floor', ...thisGame },
+      { file: 'game-elevator.webp', caption: 'The elevator arriving, with the announcement of what the floor sells', ...thisGame },
       { file: 'game-boss.webp', caption: 'The boss, made of other mannequins', ...thisGame },
-      { file: 'game-dinner.webp', caption: 'Dinner on Douglas Street', ...thisGame },
+      { file: 'game-dinner.webp', caption: 'Dinner on the pier', ...thisGame },
+    ],
+    documents: [{ name: 'Kokoro, the voice model', link: 'https://huggingface.co/hexgrad/Kokoro-82M' }],
+  },
+  {
+    title: 'The harbour under the zip line',
+    text: 'The waterfront is seven photographs from Wikimedia Commons, cropped, matched in colour and joined into one ring round the water. They were taken from different places, so this is not the view from the store, and the buildings do not stand in their true directions. The upper sky, the sun, the moving water and its reflections, the boats, the float plane, the pier and its lamps are drawn by the program. The joined picture may be reused under the licence CC BY-SA 4.0, with the names of the photographers below.',
+    pictures: [{ file: 'game-harbour.webp', caption: 'The harbour from the zip line', credit: 'Picture from the game, with the photographs below' }],
+    documents: [
+      photograph('The Empress and Inner Harbour, Victoria, southwest view 20240827 2.jpg', 'The Empress and Inner Harbour, by DXR, CC BY-SA 4.0'),
+      photograph('2009-0605-Victoria-Harbor-PAN.JPG', 'Parliament Buildings and marina, by Bobak Ha’Eri, CC BY 3.0'),
+      photograph('Vancouver island harbour (44723066481).jpg', 'Ferry terminal, by dronepicr, CC BY 2.0'),
+      photograph('Fisherman\'s Wharf, Victoria, southeast view 20240827 1.jpg', 'Fisherman’s Wharf, by DXR, CC BY-SA 4.0'),
+      photograph('Seaplane starting Victoria Vancouver island (44723928881).jpg', 'Songhees, by dronepicr, CC BY 2.0'),
+      photograph('2025-05-21 03 OCEAN STEVNS - IMO 9224960 – Victoria Harbour BC CAN.jpg', 'Johnson Street Bridge, by Gordon Leggett, CC BY 4.0'),
+      photograph('Wharf St waterfront, Victoria, southwest view 20240827 1.jpg', 'Wharf Street, by DXR, CC BY-SA 4.0'),
+      { name: 'Licence CC BY-SA 4.0', link: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+      { name: 'Licence CC BY 4.0', link: 'https://creativecommons.org/licenses/by/4.0/' },
+      { name: 'Licence CC BY 3.0', link: 'https://creativecommons.org/licenses/by/3.0/' },
+      { name: 'Licence CC BY 2.0', link: 'https://creativecommons.org/licenses/by/2.0/' },
     ],
   },
 ];

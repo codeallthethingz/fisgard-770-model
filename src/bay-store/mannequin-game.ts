@@ -6,7 +6,7 @@ import { Elevator, isFacing } from './elevator';
 import { bossHealth, floorChallenges, kindsOnFloor } from './floor-challenges';
 import { GameSounds } from './game-sounds';
 import { loadHarbourPictures } from './harbour-view';
-import { floorAnnouncement } from './floor-announcement';
+import { announcementRecording, floorAnnouncement } from './floor-announcement';
 import { controlsHelp, GameScreen, type Message } from './game-screen';
 import { knowsTheControls, type Phase, type Practice, type Progress } from './instructions';
 import { Mannequin } from './mannequin';
@@ -247,7 +247,7 @@ export class MannequinGame {
   /** The elevator operator calls out what the floor sells. */
   private announceFloor() {
     const text = floorAnnouncement(this.built.floor, this.year, this.challenge === floorChallenges.length - 1);
-    this.sounds?.announce(text);
+    void this.sounds?.announce(announcementRecording(this.built.floor, this.year));
     this.screen.announce(text);
   }
 
