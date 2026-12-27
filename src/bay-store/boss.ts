@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { groundElevation, type Point } from '../building-dimensions';
-import { bossHitsToKill } from './floor-challenges';
+import { bossHealth } from './floor-challenges';
 import { HealthBar } from './health-bar';
 
 const assemblySeconds = 3;
@@ -23,6 +23,7 @@ export const mannequinsInBoss = slots.length;
 export class Boss {
   readonly group = new THREE.Group();
   readonly radius = 0.9;
+  readonly height = 4.4;
   readonly speed = 2.1;
   readonly voice = 0.5;
   untilNextBlow = 0;
@@ -30,7 +31,7 @@ export class Boss {
   private limbs: Record<Limb, THREE.Group>;
   private pieces: { figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
   private bar = new HealthBar(2.2, 0.16);
-  hits = 0;
+  damage = 0;
   private assembled = 0;
   private stride = 0;
   private flinch = 0;
@@ -59,7 +60,7 @@ export class Boss {
     });
   }
 
-  get standing() { return this.hits < bossHitsToKill; }
+  get standing() { return this.damage < bossHealth; }
   get middle() { return new THREE.Vector3(this.place[0], this.floor + 1.9, this.place[1]); }
 
   /** Pulls the pieces together. Returns true once they are in place. */
@@ -98,19 +99,19 @@ export class Boss {
     return Math.sign(before) !== Math.sign(swing);
   }
 
-  hit() {
-    this.hits++;
+  hit(damage: number) {
+    this.damage += damage;
     this.flinch = 0.4;
-    this.bar.show(1 - this.hits / bossHitsToKill);
+    this.bar.show(1 - this.damage / bossHealth);
     if (!this.standing) this.bar.group.visible = false;
   }
 
   /** Puts it back as it was in a saved game, in one piece. */
-  restore(place: Point, hits: number) {
+  restore(place: Point, damage: number) {
     this.assemble(assemblySeconds);
     this.moveTo(place);
-    this.hits = hits;
-    this.bar.show(1 - hits / bossHitsToKill);
+    this.damage = damage;
+    this.bar.show(1 - damage / bossHealth);
     this.bar.group.visible = this.standing;
   }
 

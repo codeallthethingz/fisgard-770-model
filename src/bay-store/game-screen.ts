@@ -1,17 +1,25 @@
+import { weapons, type Weapon, type WeaponName } from './weapons';
 import { instructionFor, type Progress } from './instructions';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-export const controlsHelp = 'W A S D or arrow keys to move, Shift to run, mouse to look, click to charge and fire. The space bar jumps, and presses the button you look at.';
+export const controlsHelp = 'W A S D or arrow keys to move, Shift to run, mouse to look, click to fire, 1 to 6 to change weapons. The space bar jumps, and presses the button you look at.';
 
 export interface Message { title: string; text: string; button: string; afterwards?: () => void; canStartOver?: boolean; besideDinner?: boolean }
-interface Status { floor: string; left: string; health: number; energy: number; armed: boolean; progress: Progress; /** Clockwise from straight ahead, in radians. */ direction: number | null }
+interface Status { floor: string; left: string; health: number; energy: number; armed: boolean; collected: WeaponName[]; held: Weapon | null; progress: Progress; /** Clockwise from straight ahead, in radians. */ direction: number | null }
 
 /** The words, bars and buttons over the game. */
 export class GameScreen {
   private afterwards: () => void = () => undefined;
 
+  private weaponSlots = weapons.map(({ label }, i) => {
+    const slot = document.createElement('li');
+    slot.append(Object.assign(document.createElement('kbd'), { textContent: String(i + 1) }), label);
+    return slot;
+  });
+
   constructor(private actions: { resume(): void; startOver(): void; leave(): void }) {
+    element('game-weapons').append(...this.weaponSlots);
     element('game-resume').addEventListener('click', () => {
       this.afterwards();
       actions.resume();
@@ -41,12 +49,17 @@ export class GameScreen {
 
   flashHurt() { element('game-hurt').animate([{ opacity: 0.3 }, { opacity: 0 }], 350); }
 
-  showStatus({ floor, left, health, energy, armed, progress, direction }: Status) {
+  showStatus({ floor, left, health, energy, armed, collected, held, progress, direction }: Status) {
     element('game-status').hidden = element('game-crosshair').hidden = !armed;
     element('game-floor').textContent = floor;
     element('game-left').textContent = left;
     element<HTMLMeterElement>('game-health').value = health;
     element<HTMLMeterElement>('game-energy').value = energy;
+    element('game-weapons').hidden = !armed;
+    weapons.forEach((weapon, i) => {
+      this.weaponSlots[i].classList.toggle('collected', collected.includes(weapon.name));
+      this.weaponSlots[i].classList.toggle('held', weapon === held);
+    });
     const instruction = instructionFor(progress);
     // Written only when it changes, so that screen readers do not repeat it.
     if (element('game-instruction').textContent !== instruction) element('game-instruction').textContent = instruction;

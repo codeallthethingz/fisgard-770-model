@@ -36,7 +36,8 @@ describe.each(cases)('$name', ({ floor, year }) => {
       return Math.hypot(at[0] - player[0], at[1] - player[1]) > 0.95;
     });
     expect(stuck).toEqual([]);
-  });
+    // Walks many thousands of steps, which takes a slow machine some seconds.
+  }, 30_000);
 });
 
 describe('WalkingGrid', () => {

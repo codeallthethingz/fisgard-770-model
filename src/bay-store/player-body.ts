@@ -1,5 +1,5 @@
 import type { Point } from '../building-dimensions';
-import { reachesCeiling } from './plasma-fire';
+import { reachesCeiling } from './line-of-fire';
 import type { PlayerInput } from './player-input';
 import type { BuiltFloor } from './store-floors';
 import { WalkingGrid } from './walking-grid';

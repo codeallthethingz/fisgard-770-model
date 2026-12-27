@@ -1,0 +1,48 @@
+import * as THREE from 'three';
+import type { Point, Rectangle } from '../building-dimensions';
+import type { BuiltFloor } from './store-floors';
+
+export interface Target { place: Point; middle: THREE.Vector3; radius: number; height: number }
+
+/** Columns and the elevator shaft reach the ceiling. Goods stand up to about chest height, and shots pass over them. */
+export function reachesCeiling(o: Rectangle) {
+  const [width, depth] = [o.east - o.west, o.south - o.north];
+  return Math.abs(width - depth) < 0.01 || width > 7;
+}
+
+export function isSolid({ floor, obstacles }: BuiltFloor, at: THREE.Vector3): boolean {
+  const { extent: e } = floor;
+  if (at.y < floor.elevation + 0.1 || at.y > floor.ceiling - 0.1 || at.x < e.west || at.x > e.east || at.z < e.north || at.z > e.south) return true;
+  return obstacles.some((o) => at.x > o.west && at.x < o.east && at.z > o.north && at.z < o.south && (at.y < floor.elevation + 1.2 || reachesCeiling(o)));
+}
+
+export function hasClearLine(built: BuiltFloor, from: THREE.Vector3, to: THREE.Vector3): boolean {
+  const steps = Math.ceil(from.distanceTo(to) / 0.3);
+  // Skips the first half metre, which may lie inside whatever was struck.
+  for (let i = 2; i < steps; i++) if (isSolid(built, from.clone().lerp(to, i / steps).setY(built.floor.elevation + 1.5))) return false;
+  return true;
+}
+
+export function touches({ place, radius, height }: Target, at: THREE.Vector3, floor: number, margin: number): boolean {
+  return Math.hypot(place[0] - at.x, place[1] - at.z) < radius + margin && at.y < floor + height + margin;
+}
+
+/** What a bullet strikes, nearest first, and where it ends. A piercing one goes on through every target to the wall. */
+export function alongLine<T extends Target>(built: BuiltFloor, eye: THREE.Vector3, direction: THREE.Vector3, targets: T[], piercing: boolean): { struck: T[]; end: THREE.Vector3 } {
+  const struck: T[] = [];
+  const at = eye.clone();
+  for (let far = 0; far < 90 && !isSolid(built, at); far += 0.1) {
+    for (const target of targets) if (!struck.includes(target) && touches(target, at, built.floor.elevation, 0.08)) struck.push(target);
+    if (struck.length && !piercing) return { struck: struck.slice(0, 1), end: at };
+    at.addScaledVector(direction, 0.1);
+  }
+  return { struck, end: at };
+}
+
+/** What a swung blade reaches: everything within arm's length in front. */
+export function withinSwing<T extends Target>(eye: THREE.Vector3, ahead: THREE.Vector3, targets: T[]): T[] {
+  return targets.filter(({ place, radius }) => {
+    const toward = new THREE.Vector3(place[0] - eye.x, 0, place[1] - eye.z);
+    return toward.length() < 1.8 + radius && toward.angleTo(ahead.clone().setY(0)) < 0.8;
+  });
+}

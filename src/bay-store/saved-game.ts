@@ -3,7 +3,9 @@ import type { StoreYear } from './departments';
 import { floorChallenges } from './floor-challenges';
 import type { Phase, Practice } from './instructions';
 
-export interface SavedMannequin { place: Point; hits: number; awake: boolean; /** How it lies, as a quaternion, once it is down. */ lying: number[] | null }
+import type { WeaponName } from './weapons';
+
+export interface SavedMannequin { place: Point; damage: number; awake: boolean; /** How it lies, as a quaternion, once it is down. */ lying: number[] | null }
 export interface SavedGame {
   version: 1;
   year: StoreYear;
@@ -14,9 +16,11 @@ export interface SavedGame {
   pitch: number;
   health: number;
   energy: number;
+  collected: WeaponName[];
+  held: WeaponName | null;
   practice: Practice;
   mannequins: SavedMannequin[][];
-  boss: { assembledAt: Point; place: Point; hits: number } | null;
+  boss: { assembledAt: Point; place: Point; damage: number } | null;
 }
 
 const gameKey = 'mannequin-game';

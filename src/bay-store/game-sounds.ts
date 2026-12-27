@@ -2,6 +2,22 @@
 export class GameSounds {
   private context = new AudioContext();
 
+  swing() { this.noise(0.16, 0.12); }
+  chop() { this.tone('triangle', 210, 60, 0.14, 0.3); }
+  pistol() {
+    this.tone('square', 260, 50, 0.14, 0.12);
+    this.noise(0.14, 0.3);
+  }
+  machineGun() {
+    this.tone('square', 170, 55, 0.07, 0.09);
+    this.noise(0.07, 0.22);
+  }
+  railGun() {
+    this.tone('sawtooth', 1500, 90, 0.5, 0.12);
+    this.tone('sine', 90, 35, 0.5, 0.25);
+  }
+  rocketLauncher() { this.noise(0.6, 0.25); }
+  collect() { this.tone('sine', 520, 1040, 0.35, 0.14); }
   charge() { this.tone('sawtooth', 60, 420, 0.75, 0.08); }
   fire() { this.tone('square', 300, 70, 0.35, 0.1); }
   blast() {

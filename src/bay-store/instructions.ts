@@ -1,8 +1,15 @@
+import { kindsExplained } from './mannequin-kinds';
+import type { Weapon, WeaponName } from './weapons';
+
 export type Phase = 'fighting' | 'cleared' | 'riding' | 'bossAssembling' | 'bossFight' | 'bossFalling' | 'wallOpen' | 'zipLine' | 'dinner';
 /** What the player has tried so far. */
-export interface Practice { metresWalked: number; radiansTurned: number; jumps: number; shotsFired: number }
+export interface Practice { metresWalked: number; radiansTurned: number; jumps: number; shotsFired: number; weaponChanges: number }
 export interface Progress extends Practice {
   phase: Phase;
+  /** Collected in this game or a floor below. */
+  collected: WeaponName[];
+  /** Still lying on this floor. */
+  weaponToFind: Weapon | null;
   isFirstFloor: boolean;
   killed: number;
   left: number;
@@ -11,18 +18,27 @@ export interface Progress extends Practice {
 }
 
 /** On the first floor the mannequins stay asleep until the player has walked, looked around, jumped and fired. */
-export const knowsTheControls = (p: Progress) => p.metresWalked > 4 && p.radiansTurned > 1 && p.jumps > 0 && p.shotsFired > 0;
+export const knowsTheControls = (p: Progress) => p.metresWalked > 4 && p.radiansTurned > 1 && p.jumps > 0 && p.shotsFired > 0 && p.collected.includes('cleaver');
+
+function onLaterFloor({ left, killed, weaponToFind }: Progress): string {
+  if (!weaponToFind) return killed === 0 ? kindsExplained : '';
+  const found = `the ${weaponToFind.label === 'BFG' ? 'BFG' : weaponToFind.label.toLowerCase()}`;
+  return left ? `Follow the arrow to ${found}. ${killed === 0 ? kindsExplained : ''}`.trim() : `Pick up ${found} to finish this floor.`;
+}
 
 /** What the player should do next. The first floor explains everything; later floors only say what is new. */
 export function instructionFor(p: Progress): string {
   if (p.phase === 'fighting') {
-    if (!p.isFirstFloor) return '';
+    if (!p.isFirstFloor) return onLaterFloor(p);
     if (p.metresWalked <= 4) return 'Walk with W A S D or the arrow keys. Hold Shift to run.';
     if (p.radiansTurned <= 1) return 'Move the mouse to look around.';
     if (p.jumps === 0) return 'Press the space bar to jump. A jump takes you over counters, and frees you when you are stuck.';
-    if (p.shotsFired === 0) return 'This is your plasma cannon. Click to charge and fire it.';
-    if (p.killed === 0) return 'Now kill a mannequin. The bar above its head shows how much it has left.';
-    return `Good. Kill the other ${p.left} to unlock the elevator.`;
+    if (!p.collected.includes('cleaver')) return 'Follow the arrow and walk into the green light to pick up the cleaver.';
+    if (p.shotsFired === 0) return 'Click to swing the cleaver.';
+    if (p.killed === 0) return 'Now kill a mannequin: let it come close, and chop. The bar above its head shows how much it has left.';
+    if (!p.collected.includes('pistol')) return 'Good. Now follow the arrow to the pistol.';
+    if (p.weaponChanges === 0) return 'The number keys change weapons: press 1 for the cleaver and 2 for the pistol. The mouse wheel does too.';
+    return `Kill the other ${p.left} to unlock the elevator.`;
   }
   if (p.phase === 'cleared') {
     if (p.inCabin) return 'Look at the UP button and press the space bar.';

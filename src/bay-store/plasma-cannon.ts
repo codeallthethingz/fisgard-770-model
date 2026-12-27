@@ -5,7 +5,7 @@ const glow = new THREE.MeshBasicMaterial({ color: 0x35ff2a, transparent: true, o
 const metal = new THREE.MeshStandardMaterial({ color: 0x59626a, metalness: 0.6, roughness: 0.35 });
 const darkMetal = new THREE.MeshStandardMaterial({ color: 0x262b30, metalness: 0.5, roughness: 0.5 });
 
-export const cannon = { chargeSeconds: 0.75, shotEnergy: 25, energyPerSecond: 14, ballSpeed: 15, ballRadius: 0.4, blastRadius: 4.5, arcRadius: 13, sweepRadius: 18, sweepHalfAngle: 0.7, shieldRadius: 3 };
+export const cannon = { ballSpeed: 15, ballRadius: 0.4, blastRadius: 4.5, arcRadius: 13, sweepRadius: 18, sweepHalfAngle: 0.7, shieldRadius: 3 };
 
 /** What the blast at a point destroys: everything close by, and everything further off that the plasma can reach in a straight line. */
 export function caughtInBlast<T extends { middle: THREE.Vector3 }>(at: THREE.Vector3, targets: T[], canReach: (from: THREE.Vector3, to: THREE.Vector3) => boolean): T[] {
@@ -24,7 +24,7 @@ export function caughtInSweep<T extends { middle: THREE.Vector3 }>(eye: THREE.Ve
   });
 }
 
-/** The gun in the player's hands. */
+/** The BFG, which places itself in the player's hands. */
 export function buildCannon(): { model: THREE.Group; setCharge(charge: number): void } {
   const model = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
@@ -54,21 +54,10 @@ export function buildCannon(): { model: THREE.Group; setCharge(charge: number): 
 
 export class PlasmaBall {
   readonly mesh = new THREE.Group();
-  constructor(start: THREE.Vector3, private direction: THREE.Vector3) {
+  constructor() {
     this.mesh.add(new THREE.Mesh(new THREE.SphereGeometry(cannon.ballRadius * 0.65, 20, 14), green), new THREE.Mesh(new THREE.SphereGeometry(cannon.ballRadius * 1.5, 20, 14), glow));
-    this.mesh.position.copy(start);
   }
-
-  /** Moves in short steps and returns true when it has struck something. */
-  fly(seconds: number, strikes: (at: THREE.Vector3) => boolean): boolean {
-    const steps = Math.ceil((seconds * cannon.ballSpeed) / 0.15);
-    for (let i = 0; i < steps; i++) {
-      this.mesh.position.addScaledVector(this.direction, (seconds * cannon.ballSpeed) / steps);
-      if (strikes(this.mesh.position)) return true;
-    }
-    this.mesh.children[1].scale.setScalar(1 + Math.random() * 0.25);
-    return false;
-  }
+  flicker() { this.mesh.children[1].scale.setScalar(1 + Math.random() * 0.25); }
 }
 
 /** A growing green flash with an arc to everything it caught. */

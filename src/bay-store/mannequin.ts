@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
 import { HealthBar } from './health-bar';
 import type { SavedMannequin } from './saved-game';
+import type { MannequinKind } from './mannequin-kinds';
 import { buildFigure, jointMaterials } from './mannequin-figure';
 
 const up = new THREE.Vector3(0, 1, 0);
@@ -18,15 +19,19 @@ export class Mannequin {
   readonly voice = 0.8 + Math.random() * 0.5;
   awake = false;
   untilNextBlow = 0;
-  private parts = buildFigure();
+  readonly height = 1.85;
+  dodgeSeconds = 0;
+  dodgeSide = 1;
+  private parts: ReturnType<typeof buildFigure>;
   private bar = new HealthBar(0.6, 0.07);
   private stride = Math.random() * 6;
-  private hits = 0;
+  private damage = 0;
   private staggerFor = 0;
   private fall: Fall | null = null;
 
-  constructor(public place: Point, private floor: number, private hitsToKill: number, speedFactor: number) {
-    this.speed = (1.5 + Math.random() * 1.1) * speedFactor;
+  constructor(readonly kind: MannequinKind, public place: Point, private floor: number, speedFactor: number) {
+    this.parts = buildFigure(kind);
+    this.speed = (1.5 + Math.random() * 1.1) * speedFactor * kind.speed;
     this.bar.group.position.y = 2.05;
     this.figure.add(this.bar.group);
     this.figure.rotation.order = 'YXZ';
@@ -35,7 +40,7 @@ export class Mannequin {
   }
 
   get figure() { return this.parts.figure; }
-  get standing() { return this.hits < this.hitsToKill; }
+  get standing() { return this.damage < this.kind.health; }
   get staggering() { return this.staggerFor > 0; }
   get middle() { return new THREE.Vector3(this.place[0], this.floor + 1.1, this.place[1]); }
 
@@ -60,13 +65,14 @@ export class Mannequin {
     this.figure.rotation.y = Math.atan2(toward[0] - this.place[0], toward[1] - this.place[1]);
   }
 
-  /** Takes one hit. `fallToward` is the level direction it topples in if this kills it. */
-  hit(fallToward: THREE.Vector3) {
+  /** `fallToward` is the level direction it topples in if this kills it. */
+  hit(damage: number, fallToward: THREE.Vector3) {
     if (!this.standing) return;
-    this.hits++;
+    this.damage += damage;
     this.wake();
-    this.staggerFor = 0.7;
-    this.bar.show(1 - this.hits / this.hitsToKill);
+    // The tough ones hardly notice a light hit.
+    this.staggerFor = Math.max(this.staggerFor, Math.min(0.7, (0.9 * damage) / this.kind.health));
+    this.bar.show(1 - this.damage / this.kind.health);
     if (this.standing) return;
     this.bar.group.visible = false;
     for (const mesh of this.parts.joints) mesh.material = jointMaterials.asleep;
@@ -76,12 +82,12 @@ export class Mannequin {
   save(): SavedMannequin {
     const round = (value: number) => Math.round(value * 1000) / 1000;
     const lying = this.fall && this.onGround(this.fall).toArray().map(round);
-    return { place: [round(this.place[0]), round(this.place[1])], hits: this.hits, awake: this.awake, lying };
+    return { place: [round(this.place[0]), round(this.place[1])], damage: Math.round(this.damage), awake: this.awake, lying };
   }
 
-  restore({ hits, awake, lying }: SavedMannequin) {
-    this.hits = hits;
-    if (hits) this.bar.show(1 - hits / this.hitsToKill);
+  restore({ damage, awake, lying }: SavedMannequin) {
+    this.damage = damage;
+    if (damage) this.bar.show(1 - damage / this.kind.health);
     if (this.standing) {
       if (awake) this.wake();
       return;

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import { mannequinKinds } from './mannequin-kinds';
 
-const shell = new THREE.MeshStandardMaterial({ color: 0xf3ead9, roughness: 0.25 });
+const shellMaterial = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.25 });
+const shells = new Map(Object.values(mannequinKinds).map(({ colour }) => [colour, shellMaterial(colour)]));
 export const jointMaterials = {
   asleep: new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.5 }),
   awake: new THREE.MeshStandardMaterial({ color: 0xff5a2a, emissive: 0xff3a10, emissiveIntensity: 1.2 }),
@@ -15,9 +17,10 @@ const geometry = {
 };
 
 /** A faceless shop mannequin, 1.85 m tall, standing on its group's origin and facing +z. */
-export function buildFigure(): { figure: THREE.Group; legs: THREE.Mesh[]; arms: THREE.Mesh[]; joints: THREE.Mesh[] } {
+export function buildFigure({ colour } = mannequinKinds.plain): { figure: THREE.Group; legs: THREE.Mesh[]; arms: THREE.Mesh[]; joints: THREE.Mesh[] } {
   const figure = new THREE.Group();
-  const add = (shape: THREE.BufferGeometry, x: number, y: number, material = shell) => {
+  const shell = shells.get(colour)!;
+  const add = (shape: THREE.BufferGeometry, x: number, y: number, material: THREE.Material = shell) => {
     const mesh = new THREE.Mesh(shape, material);
     mesh.position.set(x, y, 0);
     figure.add(mesh);
