@@ -24,6 +24,8 @@ export const departmentAreas: Rectangle[] = [
   rectangle(44.5, 1.5, 57, 27), rectangle(44.5, 47, 57, 72.5),
 ];
 export const elevatorShaft = rectangle(46.5, 30, 54, 44);
+/** The middle elevator can be entered. */
+export const elevatorCabin = rectangle(46.5, 35.9, 48.9, 38.1);
 export const elevatorLanding = rectangle(42, 30, 46.5, 44);
 
 const slab = 0.35;
@@ -60,7 +62,8 @@ export const storeFloors: StoreFloor[] = [
         department('Gloves and hosiery', 'Cape kid gloves, silk hose, cashmere hose', 'counters', 2),
         department('Ribbons and belts', 'Taffeta and tinsel ribbon, suede belts', 'counters', 3),
         department('Blankets and towelling', 'Pure wool blankets, roller towelling', 'shelves', 4),
-        department('Men’s clothing', 'Suits, rubber raincoats', 'racks', 5, 6, 7),
+        department('Men’s clothing', 'Suits, rubber raincoats', 'racks', 5, 6),
+        department('Shoes', 'Men’s and women’s shoes and boots', 'shelves', 7),
       ],
       1977: [
         department('Jewellery', 'Earrings, chains, beads', 'counters', 0),
@@ -77,7 +80,10 @@ export const storeFloors: StoreFloor[] = [
   {
     name: 'Mezzanine', elevation: mezzanineElevation, ceiling: floorElevation[2] - slab, extent: { ...whole, west: 40 },
     departments: {
-      1921: [department('Beauty shop', 'Hairdressing and manicure parlours. An orchestra played on this floor during opening week', 'salon', 6, 7)],
+      1921: [
+        department('Beauty shop', 'Hairdressing and manicure parlours. An orchestra played on this floor during opening week', 'salon', 6),
+        department('Art needlework and library', 'Knitting wools, and books to borrow', 'shelves', 7),
+      ],
       1977: [],
     },
   },
@@ -103,7 +109,7 @@ export const storeFloors: StoreFloor[] = [
       1921: [
         department('Rugs', 'Oriental, union and fringed bedroom rugs', 'rugs', 0, 1, 4),
         department('Linoleum', 'Bordered linoleum rugs in five sizes', 'rugs', 3, 6),
-        department('Cushions and draperies', 'Kapok cushion forms', 'fabricDisplays', 2, 5, 7),
+        department('Cushions and draperies', 'Kapok cushion forms, window shades, awnings', 'fabricDisplays', 2, 5, 7),
       ],
       1977: [
         department('Girls’ wear', 'T-shirts, corduroy bib overalls', 'racks', 0, 1),

@@ -1,81 +1,142 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
-import { elevatorLanding } from './departments';
+import { Boss, mannequinsInBoss } from './boss';
+import { BossEnding } from './boss-ending';
+import { Elevator, isFacing } from './elevator';
+import { bossHealth, floorChallenges, kindsOnFloor } from './floor-challenges';
 import { GameSounds } from './game-sounds';
+import { loadHarbourPictures } from './harbour-view';
+import { announcementRecording, floorAnnouncement } from './floor-announcement';
+import { controlsHelp, GameScreen, type Message } from './game-screen';
+import { knowsTheControls, type Phase, type Practice, type Progress } from './instructions';
 import { Mannequin } from './mannequin';
-import { buildCannon, cannon, caughtInBlast, caughtInSweep, PlasmaBall, PlasmaBlast } from './plasma-cannon';
+import { reachesCeiling } from './line-of-fire';
+import { mannequinKinds } from './mannequin-kinds';
+import { MannequinPursuit } from './mannequin-pursuit';
+import { PlayerWeapons } from './player-weapons';
+import { WeaponFire, type Hit } from './weapon-fire';
+import { WeaponPickups } from './weapon-pickups';
+import { weapons, type Weapon } from './weapons';
+import { holeCentre } from './wall-hole';
+import { bodyRadius, PlayerBody } from './player-body';
 import { PlayerInput } from './player-input';
+import { forgetGame, readSavedGame, rememberOpen, saveGame, type SavedGame } from './saved-game';
+import type { StoreYear } from './departments';
 import type { BuiltFloor } from './store-floors';
 import { WalkingGrid } from './walking-grid';
 
 const eyeHeight = 1.65;
-const bodyRadius = 0.35;
 const wakeDistance = 13;
-const reach = 0.95;
 const landing: Point = [44.4, 37];
-interface FloorInPlay { built: BuiltFloor; grid: WalkingGrid; mannequins: Mannequin[] }
+/** Aisle crossings where the boss can put itself together. */
+const bossPlaces: Point[] = [[22, 25], [22, 49], [43, 25], [43, 49]];
 
-const controlsHelp = 'W A S D or arrow keys to move, Shift to run, mouse to look, click to charge and fire. At the elevators, press 1 to 6 for a floor.';
+const noPractice: Practice = { metresWalked: 0, radiansTurned: 0, jumps: 0, shotsFired: 0, weaponChanges: 0 };
+const levelDistance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
-const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+/** The parts of the game that a link can open, and what the first message calls them. */
+export const startingPoints = { 'final-level': 'The final level', boss: 'The boss', harbour: 'The harbour' };
+export type StartingPoint = keyof typeof startingPoints;
 
-/** After closing time the shop's mannequins come alive. Clear every floor of them. */
+/** After closing time the shop's mannequins come alive. Fight up from the main floor, kill the boss, and slide down to dinner. */
 export class MannequinGame {
   isOpen = false;
-  private camera = new THREE.PerspectiveCamera(72, 1, 0.05, 200);
-  private gun = buildCannon();
+  private camera = new THREE.PerspectiveCamera(72, 1, 0.05, 1200);
+  private weapons = new PlayerWeapons();
   private lights = new THREE.Group();
   private input: PlayerInput;
+  private screen: GameScreen;
   private sounds: GameSounds | null = null;
-  private floors: FloorInPlay[] = [];
-  private floor = 0;
-  private place: Point = landing;
+  private fire: WeaponFire;
+  private pickups: WeaponPickups;
+  private pursuit!: MannequinPursuit;
+  private elevator = new Elevator();
+  private floors: BuiltFloor[] = [];
+  private outside: { streets: THREE.Object3D; roof: THREE.Object3D } | null = null;
+  /** The mannequins of each floor reached so far, standing or fallen. */
+  private mannequins: Mannequin[][] = [];
+  private grid!: WalkingGrid;
+  private bossGrid!: WalkingGrid;
+  private challenge = 0;
+  private phase: Phase = 'fighting';
+  private boss: Boss | null = null;
+  private ending: BossEnding | null = null;
+  private body = new PlayerBody();
+  private year: StoreYear = 1921;
   private health = 100;
-  private energy = 100;
-  private charging: number | null = null;
   private paused = false;
-  private over = false;
-  private balls: PlasmaBall[] = [];
-  private blasts: PlasmaBlast[] = [];
+  private practice = { ...noPractice };
+  private untilSaved = 1;
+  private rideSeconds = 0;
   private untilNewPaths = 0;
   private untilNextWakes = 0;
   private untilHurtAgain = 0;
+  private untilNextUgh = 0;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private building: THREE.Group, private onClose: () => void) {
-    this.camera.add(this.gun.model);
+    this.camera.add(this.weapons.group);
     this.camera.rotation.order = 'YXZ';
     this.lights.add(new THREE.HemisphereLight(0xfff1d6, 0x8a7a66, 0.6));
-    this.input = new PlayerInput(renderer.domElement, { shoot: () => this.beginCharge(), digit: (n) => this.takeElevator(n - 1), pause: () => this.pause() });
-    element('game-resume').addEventListener('click', () => {
-      if (this.over) this.start(this.floors.map((f) => f.built), 1);
-      this.resume();
+    this.fire = new WeaponFire(building);
+    this.pickups = new WeaponPickups(building);
+    this.input = new PlayerInput(renderer.domElement, {
+      shoot: () => this.pullTrigger(),
+      pressSpace: () => this.pressSpace(),
+      chooseWeapon: (number) => this.countChange(this.weapons.choose(number)),
+      stepWeapon: (by) => this.countChange(this.weapons.step(by)),
+      pause: () => this.pause(),
     });
-    element('game-leave').addEventListener('click', () => this.close());
+    this.screen = new GameScreen({ resume: () => this.resume(), startOver: () => this.newGame(), leave: () => this.close() });
   }
 
-  start(built: BuiltFloor[], firstFloor: number) {
-    this.clearThings();
+  /** Opens the game: at `startAt` if given, else where it was saved, or else at the beginning. */
+  start(floors: BuiltFloor[], outside: { streets: THREE.Object3D; roof: THREE.Object3D }, year: StoreYear, startAt: StartingPoint | null = null) {
+    this.floors = floors;
+    this.outside = outside;
+    this.year = year;
     this.sounds ??= new GameSounds();
     this.isOpen = true;
-    this.over = false;
-    this.health = this.energy = 100;
-    this.charging = null;
-    this.building.add(this.camera, this.lights);
-    this.floors = built.map((floor) => {
-      const grid = new WalkingGrid(floor.floor.extent, floor.obstacles, bodyRadius);
-      const open = grid.openPlaces().filter(([east, south]) => Math.hypot(east - landing[0], south - landing[1]) > 9);
-      const count = Math.round(((floor.floor.extent.east - floor.floor.extent.west) * 74) / 150);
-      const mannequins = Array.from({ length: count }, () => new Mannequin(open[Math.floor(Math.random() * open.length)], floor.floor.elevation));
-      return { built: floor, grid, mannequins };
-    });
-    document.body.classList.add('playing');
-    element('game').hidden = false;
-    this.goToFloor(firstFloor);
+    this.building.add(this.camera, this.lights, this.elevator.group);
+    this.screen.open(true);
+    rememberOpen(true);
+    const saved = readSavedGame();
+    if (startAt) this.skipTo(startAt);
+    else if (saved?.year === year) this.restore(saved);
+    else this.newGame();
     this.resize();
-    // Shows the floor and full bars behind the start message.
+    // Shows the floor and full bars behind the message.
     this.movePlayer(0);
     this.showStatus();
-    this.showMessage('The store is closed', `The mannequins on all six floors have come alive. Break every one. ${controlsHelp}`, 'Start');
+    if (startAt) this.showMessage({ title: startingPoints[startAt], text: `You have all six weapons; keys 1 to 6 change them. ${controlsHelp}`, button: 'Start' });
+    else if (saved?.year === year) this.showMessage({ title: 'Welcome back', text: `You are where you left off. ${controlsHelp}`, button: 'Continue', canStartOver: true });
+    else this.showMessage({ title: 'The store is closed', text: `The mannequins have come alive, on five floors. The main floor teaches you how to fight them. If they get you, you start over. ${controlsHelp}`, button: 'Start' });
+  }
+
+  private newGame() {
+    forgetGame();
+    this.clearThings();
+    this.practice = { ...noPractice };
+    this.weapons.reset([], null, 100);
+    this.startFloor(0, landing);
+    this.input.yaw = this.camera.rotation.y = Math.PI / 2;
+    this.input.pitch = 0;
+  }
+
+  /** Goes straight to a late part of the game with every weapon, to try it out. */
+  private skipTo(startAt: StartingPoint) {
+    forgetGame();
+    this.clearThings();
+    this.practice = { ...noPractice };
+    this.weapons.reset(weapons.map(({ name }) => name), 'rocketLauncher', 100);
+    for (let challenge = 0; challenge < floorChallenges.length; challenge++) this.startFloor(challenge, landing);
+    this.input.yaw = this.camera.rotation.y = Math.PI / 2;
+    this.input.pitch = 0;
+    if (startAt === 'final-level') return;
+    for (const m of this.here) m.burst(new THREE.Vector3(), this.grid);
+    this.checkFloorCleared();
+    if (startAt === 'boss') return;
+    this.body.goTo(this.built, [5, holeCentre.south]);
+    this.openWall(this.boss!);
   }
 
   resize() {
@@ -88,227 +149,449 @@ export class MannequinGame {
 
   update(seconds: number) {
     if (!this.paused) {
-      this.movePlayer(seconds);
-      this.updateCannon(seconds);
-      this.moveMannequins(seconds);
-      this.showStatus();
+      if (this.phase === 'zipLine') this.slide(seconds);
+      else if (this.phase === 'dinner') this.dine(seconds);
+      else {
+        this.movePlayer(seconds);
+        this.updateWeapons(seconds);
+        this.moveMannequins(seconds);
+        this.updateElevator(seconds);
+        this.updateBoss(seconds);
+      }
+      if (this.phase === 'wallOpen' || this.phase === 'zipLine' || this.phase === 'dinner') this.ending?.update(seconds);
+      if (!this.paused) this.showStatus();
+      if (!this.paused && (this.untilSaved -= seconds) <= 0) this.save();
     }
     this.renderer.render(this.scene, this.camera);
   }
 
-  private get current() { return this.floors[this.floor]; }
-  private get standing() { return this.current.mannequins.filter((m) => m.standing); }
+  private get built() { return this.floors[floorChallenges[this.challenge].floor]; }
+  private get place() { return this.body.place; }
+  private get here() { return this.mannequins[this.challenge]; }
+  private get standing() { return this.here.filter((m) => m.standing); }
+  private get ahead() { return new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation); }
+  private get progress(): Progress {
+    const left = this.standing.length;
+    return { ...this.practice, phase: this.phase, collected: this.weapons.collected, weaponToFind: this.pickups.next?.weapon ?? null, isFirstFloor: this.challenge === 0, killed: this.here.length - left, left, doorsOpen: this.elevator.isOpen, inCabin: this.elevator.contains(this.place) };
+  }
+
+  /** Fills a floor with fresh mannequins, or saved ones, and puts the player on it. */
+  private startFloor(challenge: number, place: Point, saved?: SavedGame) {
+    const { floor: index, speed } = floorChallenges[challenge];
+    for (const m of this.mannequins[challenge] ?? []) this.building.remove(m.figure);
+    this.challenge = challenge;
+    this.phase = 'fighting';
+    this.body.goTo(this.built, place);
+    this.health = this.weapons.energy = 100;
+    this.untilNewPaths = 0;
+    this.untilNextWakes = 5;
+    this.fire.clear();
+    const { floor, obstacles } = this.built;
+    this.elevator.goTo(this.built);
+    this.grid = this.elevator.openGrid;
+    // The boss is too big for the aisles and wades through the goods.
+    this.bossGrid = new WalkingGrid(floor.extent, obstacles.filter(reachesCeiling), 0.8);
+    this.pursuit = new MannequinPursuit(this.grid, new WalkingGrid(floor.extent, obstacles, bodyRadius));
+    this.pickups.layOut(challenge, saved?.collected ?? this.weapons.collected, this.grid, floor.elevation);
+    const open = this.grid.openPlaces().filter((at) => levelDistance(at, landing) > 9);
+    this.mannequins[challenge] = kindsOnFloor(floorChallenges[challenge]).map((kind, i) => {
+      const before = saved?.mannequins[challenge][i];
+      const m = new Mannequin(mannequinKinds[kind], before?.place ?? open[Math.floor(Math.random() * open.length)], floor.elevation, speed);
+      if (before) m.restore(before, this.grid);
+      return m;
+    });
+    // They are large, so they load while the last fight goes on.
+    if (challenge === floorChallenges.length - 1) void loadHarbourPictures().then((pictures) => pictures.forEach((picture) => this.renderer.initTexture(picture)));
+    this.showFloor(index);
+  }
+
+  private showFloor(index: number) {
+    this.floors.forEach(({ group, hangingSigns, ceiling, nameLabels }, i) => {
+      // The mezzanine looks down on the main floor, so those two are seen together, under the main floor's ceiling.
+      const seen = i === index || (i === 1 && index === 2) || (i === 2 && index === 1);
+      group.visible = hangingSigns.visible = seen;
+      ceiling.visible = i === (index === 2 ? 1 : index);
+      nameLabels.visible = false;
+    });
+    this.mannequins.forEach((those, challenge) => {
+      const seen = challenge === this.challenge || (challenge === 0 && index === 2);
+      for (const m of those) if (seen) this.building.add(m.figure); else this.building.remove(m.figure);
+    });
+  }
 
   private movePlayer(seconds: number) {
-    const { forward, right, turn, running } = this.input.movement();
-    this.input.yaw += turn * seconds * 2.2;
-    const yaw = this.input.yaw;
-    const step = ((running ? 7.5 : 4.6) * seconds) / Math.max(1, Math.hypot(forward, right));
-    this.place = this.current.grid.move(this.place, (-Math.sin(yaw) * forward + Math.cos(yaw) * right) * step, (-Math.cos(yaw) * forward - Math.sin(yaw) * right) * step);
-    this.camera.position.set(this.place[0], this.current.built.floor.elevation + eyeHeight, this.place[1]);
-    this.camera.rotation.set(this.input.pitch, yaw, 0);
+    this.practice.metresWalked += this.body.move(seconds, this.input, this.elevator.gridFor(this.place));
+    this.practice.radiansTurned += Math.abs(this.input.yaw - this.camera.rotation.y);
+    const shake = this.phase === 'riding' ? 0.008 * Math.sin(this.rideSeconds * 47) : 0;
+    this.camera.position.set(this.place[0], this.built.floor.elevation + eyeHeight + this.body.height + shake, this.place[1]);
+    this.camera.rotation.set(this.input.pitch, this.input.yaw, 0);
   }
 
-  private beginCharge() {
-    if (this.paused || this.charging !== null || this.energy < cannon.shotEnergy) return;
-    this.energy -= cannon.shotEnergy;
-    this.charging = 0;
-    this.sounds?.charge();
+  /** The space bar uses what the player looks at; otherwise it jumps. */
+  private pressSpace() {
+    if (this.paused || this.phase === 'zipLine' || this.phase === 'dinner') return;
+    if (this.phase === 'wallOpen' && isFacing(this.camera.position, this.ahead, this.ending!.zipLine.handlePlace)) {
+      this.phase = 'zipLine';
+      this.weapons.group.visible = false;
+      this.sounds?.wind(16);
+      return;
+    }
+    const button = this.elevator.buttonFaced(this.camera.position, this.ahead);
+    if (button && this.phase === 'cleared' && this.useElevator(button)) return;
+    if (button && this.phase !== 'cleared' && this.phase !== 'riding') this.sounds?.refuse();
+    if (!this.body.jump()) return;
+    this.practice.jumps++;
+    this.sounds?.jump();
   }
 
-  private updateCannon(seconds: number) {
-    if (this.charging === null) this.energy = Math.min(100, this.energy + cannon.energyPerSecond * seconds);
-    else if ((this.charging += seconds) >= cannon.chargeSeconds) this.fire();
-    this.gun.setCharge(this.charging === null ? 0 : this.charging / cannon.chargeSeconds);
-    this.balls = this.balls.filter((ball) => {
-      if (!ball.fly(seconds, (at) => this.isSolid(at) || this.standing.some((m) => Math.hypot(m.place[0] - at.x, m.place[1] - at.z) < 0.3 + cannon.ballRadius))) return true;
-      this.explode(ball.mesh.position);
-      this.building.remove(ball.mesh);
-      return false;
+  /** The elevator operator calls out what the floor sells. */
+  private announceFloor() {
+    const text = floorAnnouncement(this.built.floor, this.year, this.challenge === floorChallenges.length - 1);
+    void this.sounds?.announce(announcementRecording(this.built.floor, this.year));
+    this.screen.announce(text);
+  }
+
+  /** Returns false when the button has nothing left to do. */
+  private useElevator(button: 'call' | 'up'): boolean {
+    if (button === 'call') {
+      if (this.elevator.isOpen) return false;
+      this.elevator.setDoors(true);
+      this.sounds?.elevator();
+    } else if (this.elevator.isOpen) {
+      this.phase = 'riding';
+      this.rideSeconds = 0;
+      this.elevator.setDoors(false);
+      this.sounds?.elevator();
+    }
+    return true;
+  }
+
+  private updateElevator(seconds: number) {
+    this.elevator.light(this.phase === 'cleared');
+    this.elevator.update(seconds);
+    if (this.phase === 'riding') {
+      const before = this.rideSeconds;
+      this.rideSeconds += seconds;
+      if (before < 1.2 && this.rideSeconds >= 1.2) this.sounds?.ride();
+      if (this.rideSeconds >= 3.6) {
+        this.startFloor(this.challenge + 1, this.place);
+        this.elevator.setDoors(true);
+        this.sounds?.elevator();
+        this.announceFloor();
+      }
+    } else if (this.phase === 'fighting' && levelDistance(this.place, [46.5, 37]) > 2.5 && this.elevator.isOpen) this.elevator.setDoors(false);
+  }
+
+  private countChange(changed: boolean) { if (changed) this.practice.weaponChanges++; }
+
+  private pullTrigger() {
+    if (this.paused || !this.weapons.pullTrigger()) return;
+    if (this.weapons.held?.name === 'bfg') this.sounds?.charge();
+  }
+
+  private updateWeapons(seconds: number) {
+    this.untilNextUgh -= seconds;
+    const found = this.pickups.update(seconds, this.place);
+    if (found) this.collect(found);
+    if (this.input.triggerHeld && this.weapons.held?.automatic) this.pullTrigger();
+    const targets = [...this.standing, ...(this.boss && this.phase === 'bossFight' ? [this.boss] : [])];
+    const aim = { built: { floor: this.built.floor, obstacles: this.elevator.shotObstacles }, targets, eye: this.camera.position.clone(), ahead: this.ahead };
+    const fired = this.weapons.update(seconds);
+    if (fired) {
+      this.practice.shotsFired++;
+      const hit = this.fire.shoot(fired, aim);
+      this.soundOf(fired, hit);
+      if (hit) this.strike(hit);
+    }
+    // What the shot has just killed no longer stops a rocket.
+    this.fire.update(seconds, { ...aim, targets: targets.filter((t) => t.standing) }, (hit) => this.strike(hit));
+  }
+
+  private collect(weapon: Weapon) {
+    this.weapons.collect(weapon);
+    this.sounds?.collect();
+    this.checkFloorCleared();
+  }
+
+  private soundOf({ name }: Weapon, hit: Hit<Mannequin | Boss> | null) {
+    if (name === 'cleaver') this.sounds?.[hit?.caught.length ? 'chop' : 'swing']();
+    else if (name === 'bfg') this.sounds?.fire();
+    else this.sounds?.[name]();
+  }
+
+  private strike({ caught, from, weapon, blast }: Hit<Mannequin | Boss>) {
+    if (blast) this.sounds?.blast();
+    caught.forEach((target, i) => {
+      if (target instanceof Boss) this.hitBoss(target, weapon, from);
+      else this.hitMannequin(target, weapon, from);
+      // A few voices at a time, one just after the other, so that each can be made out.
+      if (i > 4 || (target.standing && this.untilNextUgh > 0)) return;
+      this.sounds?.[target.standing ? 'ugh' : 'argh'](target.voice, i * 0.13);
     });
-    this.blasts = this.blasts.filter((blast) => {
-      if (blast.fade(seconds)) return true;
-      this.building.remove(blast.mesh);
-      blast.dispose();
-      return false;
-    });
+    if (caught.length && this.untilNextUgh <= 0) this.untilNextUgh = 0.35;
+    if (this.boss && !this.boss.standing && this.phase === 'bossFight') this.phase = 'bossFalling';
+    this.checkFloorCleared();
   }
 
-  private fire() {
-    this.charging = null;
-    const direction = new THREE.Vector3(0, 0, -1).applyEuler(this.camera.rotation);
-    const ball = new PlasmaBall(this.camera.position.clone().addScaledVector(direction, 0.6).add(new THREE.Vector3(0, -0.15, 0)), direction);
-    this.balls.push(ball);
-    this.building.add(ball.mesh);
-    this.sounds?.fire();
-  }
-
-  private isSolid(at: THREE.Vector3): boolean {
-    const { floor, obstacles } = this.current.built;
-    const { extent: e } = floor;
-    if (at.y < floor.elevation + 0.1 || at.y > floor.ceiling - 0.1 || at.x < e.west || at.x > e.east || at.z < e.north || at.z > e.south) return true;
-    // Goods stand up to about chest height; plasma passes over them. Columns and the elevator shaft reach the ceiling.
-    return obstacles.some((o) => at.x > o.west && at.x < o.east && at.z > o.north && at.z < o.south && (at.y < floor.elevation + 1.2 || this.reachesCeiling(o)));
-  }
-
-  private reachesCeiling(o: { west: number; east: number; north: number; south: number }) {
-    const [width, depth] = [o.east - o.west, o.south - o.north];
-    return Math.abs(width - depth) < 0.01 || width > 7;
-  }
-
-  private explode(at: THREE.Vector3) {
-    const canReach = (from: THREE.Vector3, to: THREE.Vector3) => {
-      const steps = Math.ceil(from.distanceTo(to) / 0.3);
-      const over = this.current.built.floor.elevation + 1.5;
-      // Skips the first half metre, which may lie inside whatever the ball struck.
-      for (let i = 2; i < steps; i++) if (this.isSolid(from.clone().lerp(to, i / steps).setY(over))) return false;
-      return true;
-    };
-    const ahead = this.camera.getWorldDirection(new THREE.Vector3());
-    const caught = [...new Set([...caughtInBlast(at, this.standing, canReach), ...caughtInSweep(this.camera.position, ahead, this.standing, canReach)])];
-    const blast = new PlasmaBlast(at, caught.map((m) => m.middle));
-    this.blasts.push(blast);
-    this.building.add(blast.mesh);
-    for (const mannequin of caught) mannequin.breakApart(at);
+  private hitBoss(boss: Boss, { damage }: Weapon, from: THREE.Vector3) {
+    const lost = boss.hit(damage, boss.middle.sub(from).setY(0).normalize(), this.grid);
+    if (!lost) return;
+    this.fire.explode(boss.middle);
     this.sounds?.blast();
-    if (caught.length) this.sounds?.clatter();
-    if (caught.length && !this.standing.length) this.health = Math.min(100, this.health + 35);
-    if (this.floors.every((f) => f.mannequins.every((m) => !m.standing))) this.finish('Store cleared', 'Every mannequin on all six floors is in pieces.');
+    this.sounds?.clatter();
+    this.sounds?.argh(boss.voice);
+  }
+
+  private hitMannequin(m: Mannequin, { damage, bursts }: Weapon, from: THREE.Vector3) {
+    const away = m.middle.sub(from).setY(0);
+    if (away.length() < 0.01) away.copy(this.ahead).setY(0);
+    away.normalize();
+    const push = 0.6 * Math.min(1, damage / m.kind.health);
+    m.moveTo(this.grid.move(m.place, away.x * push, away.z * push));
+    if (bursts && m.isKilledBy(damage)) {
+      m.burst(away, this.grid);
+      this.sounds?.clatter();
+      return;
+    }
+    // Topples away from the blast, or as near to that as there is floor to lie on.
+    const turns = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI];
+    const directions = turns.map((turn) => away.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), turn));
+    m.hit(damage, directions.find((d) => [0.6, 1.2, 1.7].every((far) => this.grid.canStand(m.place[0] + d.x * far, m.place[1] + d.z * far))) ?? away);
+  }
+
+  /** A floor is done when every mannequin is down and its weapons are collected. */
+  private checkFloorCleared() {
+    if (this.phase !== 'fighting' || this.standing.length || this.pickups.next) return;
+    if (this.challenge < floorChallenges.length - 1) {
+      this.phase = 'cleared';
+      return;
+    }
+    this.phase = 'bossAssembling';
+    this.health = 100;
+    this.buildBoss(this.bossPlace());
+    this.sounds?.crash();
+  }
+
+  /** The nearest fallen mannequins become the boss; the others stay where they lie. */
+  private buildBoss(place: Point, damage = 0): Boss {
+    const nearest = [...this.here].sort((a, b) => levelDistance(a.place, place) - levelDistance(b.place, place)).slice(0, mannequinsInBoss);
+    for (const m of nearest) m.finishFalling();
+    this.boss = new Boss(this.building, nearest, place, this.built.floor.elevation, damage);
+    return this.boss;
+  }
+
+  private bossPlace() {
+    return bossPlaces.reduce((best, at) => (levelDistance(at, this.place) > levelDistance(best, this.place) ? at : best));
+  }
+
+  private updateBoss(seconds: number) {
+    const { boss } = this;
+    if (!boss) return;
+    if ((this.phase === 'bossFight' || this.phase === 'bossFalling') && boss.screams(seconds)) this.sounds?.argh(boss.voice * (0.9 + Math.random() * 0.5));
+    if (this.phase === 'bossAssembling' && boss.assemble(seconds)) {
+      this.phase = 'bossFight';
+      this.sounds?.argh(boss.voice);
+    } else if (this.phase === 'bossFight') {
+      boss.untilNextBlow -= seconds;
+      if (levelDistance(boss.place, this.place) < 2.1) {
+        if (boss.untilNextBlow <= 0) {
+          boss.untilNextBlow = 1.4;
+          this.hurt(15);
+        }
+      } else {
+        const next = this.bossGrid.stepToward(boss.place, this.place, boss.speed * seconds);
+        if (boss.walk(seconds, next === boss.place ? this.place : next)) this.sounds?.stomp();
+        boss.moveTo(next);
+      }
+    } else if (this.phase === 'bossFalling') {
+      this.ending ??= this.buildEnding(boss);
+      if (this.ending.charge(seconds)) {
+        this.phase = 'wallOpen';
+        this.sounds?.crash();
+      }
+    }
+  }
+
+  private buildEnding(boss: Boss) {
+    return new BossEnding(this.building, { ...this.outside!, floors: this.floors.filter((_, i) => i > 0 && i !== 2).map((f) => f.group), fourthFloor: this.built.group }, boss);
+  }
+
+  private slide(seconds: number) {
+    const { zipLine } = this.ending!;
+    this.camera.position.copy(zipLine.slide(seconds));
+    this.camera.rotation.set(this.input.pitch, this.input.yaw, 0);
+    if (zipLine.hasArrived) this.phase = 'dinner';
+  }
+
+  private dine(seconds: number) {
+    if (this.ending!.sitDown(seconds, this.camera) < 7) return;
+    forgetGame();
+    this.showMessage({ title: 'Dinner is served', text: 'The store is quiet, the boss is on the pavement, and your table by the water is ready.', button: 'Play again', afterwards: () => this.newGame(), besideDinner: true });
   }
 
   private moveMannequins(seconds: number) {
-    const { grid, mannequins } = this.current;
+    this.untilHurtAgain -= seconds;
     if ((this.untilNewPaths -= seconds) <= 0) {
-      grid.aimAt(this.place);
       this.untilNewPaths = 0.25;
-      for (const m of this.standing) if (!m.awake && grid.distance(m.place) < wakeDistance) m.wake();
+      this.pursuit.aimAt(this.place, this.ahead);
+      if (this.boss) this.bossGrid.aimAt(this.place);
+      this.wakeMannequins();
     }
     if ((this.untilNextWakes -= seconds) <= 0) {
       this.untilNextWakes = 5;
-      for (const m of this.standing.filter((m) => !m.awake).slice(0, 2)) m.wake();
+      if (this.challenge > 0) for (const m of this.standing.filter((m) => !m.awake).slice(0, 2)) m.wake();
     }
-    this.untilHurtAgain -= seconds;
-    this.current.mannequins = mannequins.filter((m) => {
-      if (m.standing) this.chase(m, seconds);
-      else if (!m.scatter(seconds)) {
-        this.building.remove(m.figure);
-        return false;
-      }
-      return true;
-    });
+    for (const m of this.here) {
+      m.recoil(seconds);
+      if (m.standing && m.awake && !m.staggering) this.chase(m, seconds);
+    }
+  }
+
+  private wakeMannequins() {
+    const asleep = this.standing.filter((m) => !m.awake);
+    if (this.challenge > 0) {
+      for (const m of asleep) if (this.grid.distance(m.place) < wakeDistance) m.wake();
+      return;
+    }
+    // While learning, they come one at a time until the first is dead, then two at a time.
+    if (!knowsTheControls(this.progress)) return;
+    const atOnce = this.progress.killed ? 2 : 1;
+    asleep.sort((a, b) => this.grid.distance(a.place) - this.grid.distance(b.place)).slice(0, Math.max(0, atOnce - (this.standing.length - asleep.length))).forEach((m) => m.wake());
   }
 
   private chase(m: Mannequin, seconds: number) {
-    if (!m.awake) return;
     m.untilNextBlow -= seconds;
-    const away = Math.hypot(m.place[0] - this.place[0], m.place[1] - this.place[1]);
-    if (away < reach) {
-      if (m.untilNextBlow <= 0 && this.untilHurtAgain <= 0) {
-        this.untilHurtAgain = 0.6;
-        m.untilNextBlow = 0.9;
-        this.health -= 5;
-        this.sounds?.hurt();
-        element('game-hurt').animate([{ opacity: 0.3 }, { opacity: 0 }], 350);
-        if (this.health <= 0) this.finish('The mannequins got you', `${this.remaining()} are still standing.`);
-      }
-      return;
-    }
-    const before = m.place;
-    const after = this.current.grid.stepToward(before, this.place, m.speed * seconds);
-    let [east, south] = [0, 0];
-    for (const other of this.standing) {
-      const apart = Math.hypot(before[0] - other.place[0], before[1] - other.place[1]);
-      if (other === m || apart > 0.7 || apart === 0) continue;
-      east += (before[0] - other.place[0]) / apart;
-      south += (before[1] - other.place[1]) / apart;
-    }
-    const push = 0.6 * m.speed * seconds;
-    m.walk(seconds, after === before ? this.place : after);
-    m.moveTo(this.current.grid.move(after, east * push, south * push));
+    if (!this.pursuit.chase(m, this.standing, seconds, this.place, this.ahead) || m.untilNextBlow > 0 || this.untilHurtAgain > 0) return;
+    this.untilHurtAgain = 0.6;
+    m.untilNextBlow = 0.9;
+    this.hurt(5);
   }
 
-  private get atElevator() {
-    const [east, south] = this.place;
-    return east > elevatorLanding.west && south > elevatorLanding.north && south < elevatorLanding.south;
+  private hurt(damage: number) {
+    this.health -= damage;
+    this.sounds?.hurt();
+    this.screen.flashHurt();
+    if (this.health > 0 || this.paused) return;
+    // Death is final: the next game begins on the main floor.
+    forgetGame();
+    this.showMessage({ title: this.boss ? 'The boss got you' : 'The mannequins got you', text: `You got as far as the ${this.built.floor.name.toLowerCase()}.`, button: 'Start over', afterwards: () => this.newGame() });
   }
-
-  private takeElevator(index: number) {
-    if (this.paused || !this.atElevator || index === this.floor || !this.floors[index]) return;
-    this.sounds?.elevator();
-    this.goToFloor(index);
-  }
-
-  private goToFloor(index: number) {
-    for (const thing of [...this.balls, ...this.blasts]) this.building.remove(thing.mesh);
-    this.balls = [];
-    this.blasts = [];
-    this.floors.forEach(({ built, mannequins }, i) => {
-      // The mezzanine looks down on the main floor, so those two are seen together, under the main floor's ceiling.
-      const seen = i === index || (i === 1 && index === 2) || (i === 2 && index === 1);
-      built.group.visible = built.hangingSigns.visible = seen;
-      built.ceiling.visible = i === (index === 2 ? 1 : index);
-      built.nameLabels.visible = false;
-      for (const m of mannequins) if (i === index) this.building.add(m.figure); else this.building.remove(m.figure);
-    });
-    this.floor = index;
-    this.place = landing;
-    this.input.yaw = Math.PI / 2;
-    this.input.pitch = 0;
-    this.untilNewPaths = 0;
-  }
-
-  private remaining() { return this.floors.reduce((sum, f) => sum + f.mannequins.filter((m) => m.standing).length, 0); }
 
   private showStatus() {
-    element('game-floor').textContent = this.current.built.floor.name;
-    element('game-left').textContent = `${this.standing.length} on this floor, ${this.remaining()} in the store`;
-    element<HTMLMeterElement>('game-health').value = this.health;
-    element<HTMLMeterElement>('game-energy').value = this.energy;
-    element('game-elevator').hidden = !this.atElevator;
+    const { progress, goal, place } = this;
+    this.screen.showStatus({
+      floor: this.built.floor.name,
+      left: this.boss ? '' : `${progress.left} left on this floor`,
+      health: this.health,
+      energy: this.weapons.energy,
+      armed: this.weapons.group.visible,
+      collected: this.weapons.collected,
+      held: this.weapons.held,
+      progress,
+      direction: goal && this.input.yaw - Math.atan2(place[0] - goal[0], place[1] - goal[1]),
+    });
+  }
+
+  /** Where the arrow on the screen points: a weapon, the last mannequins, the elevator button or the zip line. */
+  private get goal(): Point | null {
+    if (this.phase === 'cleared') return this.elevator.isOpen && !this.elevator.contains(this.place) ? [47.7, 37] : this.elevator.nextButton(this.place);
+    if (this.phase === 'wallOpen') {
+      const { x, z } = this.ending!.zipLine.handlePlace;
+      return [x, z];
+    }
+    const { standing, progress, pickups } = this;
+    if (this.phase !== 'fighting') return null;
+    // The first floor introduces its two weapons one after the other.
+    const isNext = this.challenge > 0 || !this.weapons.held || progress.killed > 0;
+    if (pickups.next && isNext) return pickups.next.place;
+    if (!standing.length || standing.length > 3) return null;
+    return standing.reduce((a, b) => (levelDistance(a.place, this.place) < levelDistance(b.place, this.place) ? a : b)).place;
+  }
+
+  private save() {
+    this.untilSaved = 1;
+    const { year, challenge, phase, place, health, practice, boss } = this;
+    const { collected, held, energy } = this.weapons;
+    saveGame({
+      version: 1, year, challenge, phase, place, health, energy, practice, collected, held: held?.name ?? null,
+      yaw: this.input.yaw, pitch: this.input.pitch,
+      mannequins: this.mannequins.map((those) => those.map((m) => m.save())),
+      boss: boss && { assembledAt: boss.assembledAt, place: boss.place, damage: boss.damage },
+    });
+  }
+
+  private restore(saved: SavedGame) {
+    this.clearThings();
+    this.practice = { ...saved.practice };
+    // The floors below come first, as their bodies can be seen from the mezzanine.
+    for (let challenge = 0; challenge <= saved.challenge; challenge++) this.startFloor(challenge, saved.place, saved);
+    this.health = saved.health;
+    this.weapons.reset(saved.collected, saved.held, saved.energy);
+    this.input.yaw = this.camera.rotation.y = saved.yaw;
+    this.input.pitch = saved.pitch;
+    // A ride begins again with open doors.
+    this.phase = saved.phase === 'riding' ? 'cleared' : saved.phase;
+    if (this.elevator.contains(this.place)) this.elevator.setDoors(true);
+    if (!saved.boss) return;
+    const boss = this.buildBoss(saved.boss.assembledAt, saved.boss.damage);
+    if (saved.phase === 'bossAssembling') return;
+    boss.restore(saved.boss.place, saved.boss.damage);
+    if (saved.phase === 'bossFight') return;
+    this.openWall(boss);
+  }
+
+  /** The boss is dead and has gone through the wall. */
+  private openWall(boss: Boss) {
+    boss.restore(boss.place, bossHealth);
+    this.phase = 'wallOpen';
+    this.ending = this.buildEnding(boss);
+    this.ending.skipToHole();
   }
 
   private pause() {
     if (!this.isOpen || this.paused) return;
-    this.showMessage('Paused', controlsHelp, 'Resume');
+    // The end card already waits for an answer.
+    if (this.phase !== 'dinner') this.save();
+    this.showMessage({ title: 'Paused', text: controlsHelp, button: 'Resume', canStartOver: true });
   }
 
   private resume() {
     this.paused = false;
-    element('game-message').hidden = true;
+    this.screen.hideMessage();
     this.input.capture();
   }
 
-  private finish(title: string, text: string) {
-    this.over = true;
-    this.showMessage(title, text, 'Play again');
-  }
-
-  private showMessage(title: string, text: string, button: string) {
+  private showMessage(message: Message) {
     this.paused = true;
     this.input.release();
-    element('game-title').textContent = title;
-    element('game-text').textContent = text;
-    element('game-resume').textContent = button;
-    element('game-message').hidden = false;
+    this.screen.showMessage(message);
   }
 
   private clearThings() {
-    for (const { mannequins } of this.floors) for (const m of mannequins) this.building.remove(m.figure);
-    for (const thing of [...this.balls, ...this.blasts]) this.building.remove(thing.mesh);
-    this.balls = [];
-    this.blasts = [];
+    for (const m of this.mannequins.flat()) this.building.remove(m.figure);
+    this.mannequins = [];
+    this.boss?.group.removeFromParent();
+    this.boss = null;
+    this.ending?.remove();
+    this.ending = null;
+    if (this.outside) this.outside.streets.visible = this.outside.roof.visible = false;
+    this.weapons.group.visible = true;
+    this.fire.clear();
+    this.pickups.clear();
+    this.elevator.restoreDoors();
   }
 
   private close() {
+    this.paused = true;
     this.clearThings();
     this.floors = [];
     this.isOpen = false;
     this.sounds?.close();
     this.sounds = null;
-    this.building.remove(this.camera, this.lights);
+    this.building.remove(this.camera, this.lights, this.elevator.group);
     this.input.release();
-    document.body.classList.remove('playing');
-    element('game').hidden = true;
+    this.screen.open(false);
+    rememberOpen(false);
     this.onClose();
   }
 }

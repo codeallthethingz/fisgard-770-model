@@ -37,7 +37,23 @@ export function createStage(container: HTMLElement, panels: { left: number; righ
   renderer.domElement.addEventListener('pointerdown', stopFlight);
   renderer.domElement.addEventListener('wheel', stopFlight, { passive: true });
 
+  // Links hold the camera as a wide window would have it; narrower ones stand further back to see as much.
+  const standBack = () => Math.max(1, 1.45 / camera.aspect);
+
   return {
+    /** Where the camera is and what it looks at, or null while it flies. */
+    describeCamera(): string | null {
+      if (flight) return null;
+      const from = camera.position.clone().sub(controls.target).divideScalar(standBack()).add(controls.target);
+      return [...from.toArray(), ...controls.target.toArray()].map((v) => String(Math.round(v * 10) / 10)).join(',');
+    },
+    restoreCamera(text: string | null) {
+      const values = (text ?? '').split(',').map(Number);
+      if (values.length !== 6 || !values.every((v) => Number.isFinite(v) && Math.abs(v) < 1000)) return;
+      controls.target.fromArray(values, 3);
+      camera.position.fromArray(values).sub(controls.target).multiplyScalar(standBack()).add(controls.target);
+      flight = null;
+    },
     renderer, scene, camera, controls, building, sun,
     flyTo(position: THREE.Vector3, target: THREE.Vector3, atOnce = false) {
       if (atOnce) {
