@@ -42,7 +42,7 @@ export const storeSteps: Step[] = [
   },
   {
     title: 'The mannequin game',
-    text: 'The game runs in the same 3D model as the Bay store tab, so you fight between the counters of the year you chose. The floors are divided into half-metre squares; four times a second the game works out the shortest way to you from every square, and the mannequins follow it. A mannequin’s colour shows its kind: white ones are plain, blue ones take more hits, purple ones step out of your aim and walk to a spot behind you, and black ones do both. There are six weapons to collect. The BFG is modelled on the one from Doom: it charges, then fires a slow ball of plasma that also hits what is near its path. The machine gun and everything above it blow a mannequin into its ten parts, which fly apart and stay where they land. The boss loses an arm, pieces of its trunk and half a leg as it takes damage. All sounds, groans included, are made by the browser as they play, except the woman who announces each floor: her lines were recorded with Kokoro, an open computer voice model. The game is saved in your browser every second. The figures are jointed shop mannequins built from simple shapes, and the boss is put together from the ones you knocked down. The elevators, the boss, the zip line, the pier and the dinner are invented.',
+    text: 'The game runs in the same 3D model as the Bay store tab, so you fight between the counters of the year you chose. The floors are divided into half-metre squares; four times a second the game works out the shortest way to you from every square, and the mannequins follow it. A mannequin’s colour shows its kind: white ones are plain, blue ones take more hits, purple ones step out of your aim and walk to a spot behind you, and black ones do both. There are six weapons to collect. The BFG is modelled on the one from Doom: it charges, then fires a slow ball of plasma that also hits what is near its path. The machine gun and everything above it blow a mannequin into its ten parts, which fly apart and stay where they land. The boss loses an arm, pieces of its trunk and half a leg as it takes damage. All sounds, groans included, are made by the browser as they play, except the woman who announces each floor: her voice is computer-made, recorded with the open voice model Qwen3-TTS. The game is saved in your browser every second. The figures are jointed shop mannequins built from simple shapes, and the boss is put together from the ones you knocked down. The elevators, the boss, the zip line, the pier and the dinner are invented.',
     pictures: [
       { file: 'game-main-floor.webp', caption: 'The main floor, where the game explains itself', ...thisGame },
       { file: 'game-weapons.webp', caption: 'The second floor after a fight with the rail gun', ...thisGame },
@@ -50,7 +50,7 @@ export const storeSteps: Step[] = [
       { file: 'game-boss.webp', caption: 'The boss, made of other mannequins', ...thisGame },
       { file: 'game-dinner.webp', caption: 'Dinner on the pier', ...thisGame },
     ],
-    documents: [{ name: 'Kokoro, the voice model', link: 'https://huggingface.co/hexgrad/Kokoro-82M' }],
+    documents: [{ name: 'Qwen3-TTS, the voice model', link: 'https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-VoiceDesign' }],
   },
   {
     title: 'The harbour under the zip line',
