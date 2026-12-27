@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
+import { BurstPieces } from './burst-pieces';
+import type { WalkingGrid } from './walking-grid';
 import { HealthBar } from './health-bar';
 import type { SavedMannequin } from './saved-game';
 import type { MannequinKind } from './mannequin-kinds';
@@ -11,7 +13,9 @@ const fallSeconds = 0.75;
 /** `lies` is set when `from` is already the way it lies. */
 interface Fall { axis: THREE.Vector3; from: THREE.Quaternion; seconds: number; lies?: boolean }
 
-/** A shop mannequin: stands still until woken, walks stiffly, staggers when hit, and falls down for good when killed. */
+interface Pose { position: THREE.Vector3; turned: THREE.Quaternion }
+
+/** A shop mannequin: stands still until woken, walks stiffly, staggers when hit, and falls down or bursts when killed. What is left stays on the floor. */
 export class Mannequin {
   readonly radius = 0.3;
   readonly speed: number;
@@ -28,9 +32,15 @@ export class Mannequin {
   private damage = 0;
   private staggerFor = 0;
   private fall: Fall | null = null;
+  private pieces: BurstPieces | null = null;
+  /** Where the parts belong in the figure. */
+  private home: Pose[];
+  /** Where they lay when the boss began to gather them. */
+  private scattered: Pose[] | null = null;
 
   constructor(readonly kind: MannequinKind, public place: Point, private floor: number, speedFactor: number) {
     this.parts = buildFigure(kind);
+    this.home = this.poses();
     this.speed = (1.5 + Math.random() * 1.1) * speedFactor * kind.speed;
     this.bar.group.position.y = 2.05;
     this.figure.add(this.bar.group);
@@ -79,17 +89,53 @@ export class Mannequin {
     this.fall = { axis: new THREE.Vector3().crossVectors(up, fallToward).normalize(), from: this.figure.quaternion.clone(), seconds: 0 };
   }
 
+  isKilledBy(damage: number) { return this.standing && this.damage + damage >= this.kind.health; }
+
+  /** Kills it and blows it to pieces. */
+  burst(away: THREE.Vector3, grid: WalkingGrid) {
+    this.damage = this.kind.health;
+    this.awake = true;
+    this.staggerFor = 0;
+    this.bar.group.visible = false;
+    for (const mesh of this.parts.joints) mesh.material = jointMaterials.asleep;
+    this.pieces = new BurstPieces(this.figure, this.limbs, away, grid);
+  }
+
+  finishFalling() {
+    this.recoil(fallSeconds);
+    this.pieces?.finish();
+  }
+
+  /** Brings the parts back together as the boss takes this one, from 0 to 1. */
+  gather(share: number) {
+    if (!this.pieces) return;
+    this.scattered ??= this.poses();
+    const { home, scattered } = this;
+    this.limbs.forEach((part, i) => {
+      part.position.lerpVectors(scattered[i].position, home[i].position, share);
+      part.quaternion.slerpQuaternions(scattered[i].turned, home[i].turned, share);
+    });
+  }
+
+  private get limbs() { return this.figure.children.filter((part) => part !== this.bar.group); }
+  private poses(): Pose[] { return this.limbs.map((part) => ({ position: part.position.clone(), turned: part.quaternion.clone() })); }
+
   save(): SavedMannequin {
     const round = (value: number) => Math.round(value * 1000) / 1000;
     const lying = this.fall && this.onGround(this.fall).toArray().map(round);
-    return { place: [round(this.place[0]), round(this.place[1])], damage: Math.round(this.damage), awake: this.awake, lying };
+    return { place: [round(this.place[0]), round(this.place[1])], damage: Math.round(this.damage), awake: this.awake, lying, pieces: this.pieces?.save() ?? null };
   }
 
-  restore({ damage, awake, lying }: SavedMannequin) {
+  restore({ damage, awake, lying, pieces }: SavedMannequin, grid: WalkingGrid) {
     this.damage = damage;
     if (damage) this.bar.show(1 - damage / this.kind.health);
     if (this.standing) {
       if (awake) this.wake();
+      return;
+    }
+    if (pieces) {
+      this.burst(new THREE.Vector3(), grid);
+      this.pieces!.restore(pieces);
       return;
     }
     this.awake = true;
@@ -114,6 +160,11 @@ export class Mannequin {
 
   /** Plays the stagger or the fall. Once down, it stays where it lies. */
   recoil(seconds: number) {
+    if (this.pieces) {
+      // Once the boss has taken it, its parts are the boss's to move.
+      if (!this.scattered) this.pieces.update(seconds);
+      return;
+    }
     this.staggerFor = Math.max(0, this.staggerFor - seconds);
     if (!this.fall) {
       this.figure.rotation.x = -0.35 * this.staggerFor;

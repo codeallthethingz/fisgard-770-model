@@ -19,6 +19,9 @@ const slots: Slot[] = [
 ];
 export const mannequinsInBoss = slots.length;
 
+/** A mannequin the boss is built from. `gather` brings the parts of a burst one back together, from 0 to 1. */
+interface BossPart { figure: THREE.Object3D; gather(share: number): void }
+
 /** A giant put together from mannequins that were killed. */
 export class Boss {
   readonly group = new THREE.Group();
@@ -29,7 +32,7 @@ export class Boss {
   untilNextBlow = 0;
   readonly assembledAt: Point;
   private limbs: Record<Limb, THREE.Group>;
-  private pieces: { figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
+  private pieces: { mannequin: BossPart; figure: THREE.Object3D; slot: Slot; position: THREE.Vector3; rotation: THREE.Quaternion }[] = [];
   private bar = new HealthBar(2.2, 0.16);
   damage = 0;
   private assembled = 0;
@@ -37,8 +40,8 @@ export class Boss {
   private flinch = 0;
   private velocity = new THREE.Vector3(-7, 2.5, 0);
 
-  /** `figures` are taken from wherever they lie in the building. */
-  constructor(building: THREE.Object3D, figures: THREE.Object3D[], public place: Point, private floor: number) {
+  /** `mannequins` are taken from wherever they lie in the building. */
+  constructor(building: THREE.Object3D, mannequins: BossPart[], public place: Point, private floor: number) {
     this.assembledAt = place;
     const limb = (x: number, y: number) => {
       const group = new THREE.Group();
@@ -53,10 +56,10 @@ export class Boss {
     building.add(this.group);
     this.moveTo(place);
     slots.forEach((to, i) => {
-      const figure = figures[i];
-      if (!figure) return;
+      if (!mannequins[i]) return;
+      const { figure } = mannequins[i];
       this.limbs[to.limb].attach(figure);
-      this.pieces.push({ figure, slot: to, position: figure.position.clone(), rotation: figure.quaternion.clone() });
+      this.pieces.push({ mannequin: mannequins[i], figure, slot: to, position: figure.position.clone(), rotation: figure.quaternion.clone() });
     });
   }
 
@@ -66,9 +69,10 @@ export class Boss {
   /** Pulls the pieces together. Returns true once they are in place. */
   assemble(seconds: number): boolean {
     this.assembled = Math.min(assemblySeconds, this.assembled + seconds);
-    this.pieces.forEach(({ figure, slot: to, position, rotation }, i) => {
+    this.pieces.forEach(({ mannequin, figure, slot: to, position, rotation }, i) => {
       // They arrive one after another, feet first.
       const share = THREE.MathUtils.smoothstep((this.assembled / assemblySeconds) * 2 - i / this.pieces.length, 0, 1);
+      mannequin.gather(share);
       figure.position.lerpVectors(position, to.position, share);
       figure.quaternion.slerpQuaternions(rotation, new THREE.Quaternion().setFromEuler(to.rotation), share);
       figure.scale.setScalar(1 + (to.scale - 1) * share);

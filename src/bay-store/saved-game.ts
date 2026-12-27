@@ -5,7 +5,7 @@ import type { Phase, Practice } from './instructions';
 
 import type { WeaponName } from './weapons';
 
-export interface SavedMannequin { place: Point; damage: number; awake: boolean; /** How it lies, as a quaternion, once it is down. */ lying: number[] | null }
+export interface SavedMannequin { place: Point; damage: number; awake: boolean; /** How it lies, as a quaternion, once it is down. */ lying: number[] | null; /** Where each part lies, when it was blown up. */ pieces: number[][] | null }
 export interface SavedGame {
   version: 1;
   year: StoreYear;

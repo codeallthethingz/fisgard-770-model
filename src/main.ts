@@ -8,8 +8,8 @@ import { PhotoOverlay, photosOfToday } from './photo-overlay';
 import { createStage } from './stage';
 import { buildStreets } from './streets';
 import { keepAddressCurrent, numberIn, readAddress, type ViewState } from './view-link';
+import { whileLoading } from './painted';
 import { createStoreView } from './bay-store/store-view';
-import './style.css';
 
 const levelNames: Record<number, string> = { 6: 'Penthouses, upper', 5: 'Roof garden and penthouses', 4: 'Apartments with mezzanines', 3: 'Apartments', 2: 'Apartments and courtyard', 1: 'Shops and lobby' };
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -175,20 +175,24 @@ const tabPanels: Record<Tab, HTMLElement> = { model: element('model'), store: el
 let shownTab: Tab = 'model';
 let storeView: ReturnType<typeof createStoreView> | null = null;
 function showTab(tab: Tab) {
-  shownTab = tab;
   for (const [name, panel] of Object.entries(tabPanels)) {
     panel.hidden = name !== tab;
     element(`${name}-tab`).setAttribute('aria-selected', String(name === tab));
   }
-  // Built on first use, so the page opens as fast as before.
+  // Built on first use, so the page opens as fast as before. The panel has its size by now, which the camera needs.
   if (tab === 'store') storeView ??= createStoreView(startTab === 'store' ? address : readAddress(''));
+  shownTab = tab;
   resizeShown();
+  drawShown();
 }
 function resizeShown() {
   if (shownTab === 'model') resize();
   if (shownTab === 'store') storeView?.resize();
 }
-for (const tab of ['model', 'store', 'how'] as const) element(`${tab}-tab`).addEventListener('click', () => showTab(tab));
+for (const tab of ['model', 'store', 'how'] as const) element(`${tab}-tab`).addEventListener('click', () => {
+  if (tab === 'store' && !storeView) void whileLoading(() => showTab(tab));
+  else showTab(tab);
+});
 addEventListener('resize', resizeShown);
 
 function describeModel(): ViewState {
@@ -223,14 +227,19 @@ function restoreModel(address: URLSearchParams) {
 
 const address = readAddress();
 const startTab: Tab = address.get('tab') === 'store' ? 'store' : address.get('tab') === 'how' ? 'how' : 'model';
-restoreModel(startTab === 'model' ? address : readAddress(''));
-showTab(startTab);
-keepAddressCurrent(() => {
-  if (shownTab === 'how') return { tab: 'how' };
-  return shownTab === 'store' ? { tab: 'store', ...storeView!.describe() } : describeModel();
-});
 
-renderer.setAnimationLoop(() => {
+function drawShown() {
   if (shownTab === 'model') stage.render();
   if (shownTab === 'store') storeView?.render();
-});
+}
+
+/** Puts the tab and view of the address on the screen. */
+export function openPage() {
+  restoreModel(startTab === 'model' ? address : readAddress(''));
+  showTab(startTab);
+  keepAddressCurrent(() => {
+    if (shownTab === 'how') return { tab: 'how' };
+    return shownTab === 'store' ? { tab: 'store', ...storeView!.describe() } : describeModel();
+  });
+  renderer.setAnimationLoop(drawShown);
+}

@@ -170,7 +170,7 @@ export class MannequinGame {
     this.mannequins[challenge] = kindsOnFloor(floorChallenges[challenge]).map((kind, i) => {
       const before = saved?.mannequins[challenge][i];
       const m = new Mannequin(mannequinKinds[kind], before?.place ?? open[Math.floor(Math.random() * open.length)], floor.elevation, speed);
-      if (before) m.restore(before);
+      if (before) m.restore(before, this.grid);
       return m;
     });
     this.elevator.goTo(this.built);
@@ -283,11 +283,11 @@ export class MannequinGame {
     else this.sounds?.[name]();
   }
 
-  private strike({ caught, from, damage, blast }: Hit<Mannequin | Boss>) {
+  private strike({ caught, from, weapon, blast }: Hit<Mannequin | Boss>) {
     if (blast) this.sounds?.blast();
     caught.forEach((target, i) => {
-      if (target instanceof Boss) target.hit(damage);
-      else this.hitMannequin(target, damage, from);
+      if (target instanceof Boss) target.hit(weapon.damage);
+      else this.hitMannequin(target, weapon, from);
       // A few voices at a time, one just after the other, so that each can be made out.
       if (i > 4 || (target.standing && this.untilNextUgh > 0)) return;
       this.sounds?.[target.standing ? 'ugh' : 'argh'](target.voice, i * 0.13);
@@ -297,12 +297,17 @@ export class MannequinGame {
     this.checkFloorCleared();
   }
 
-  private hitMannequin(m: Mannequin, damage: number, from: THREE.Vector3) {
+  private hitMannequin(m: Mannequin, { damage, bursts }: Weapon, from: THREE.Vector3) {
     const away = m.middle.sub(from).setY(0);
     if (away.length() < 0.01) away.copy(this.ahead).setY(0);
     away.normalize();
     const push = 0.6 * Math.min(1, damage / m.kind.health);
     m.moveTo(this.grid.move(m.place, away.x * push, away.z * push));
+    if (bursts && m.isKilledBy(damage)) {
+      m.burst(away, this.grid);
+      this.sounds?.clatter();
+      return;
+    }
     // Topples away from the blast, or as near to that as there is floor to lie on.
     const turns = [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI];
     const directions = turns.map((turn) => away.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), turn));
@@ -325,8 +330,8 @@ export class MannequinGame {
   /** The nearest fallen mannequins become the boss; the others stay where they lie. */
   private buildBoss(place: Point): Boss {
     const nearest = [...this.here].sort((a, b) => levelDistance(a.place, place) - levelDistance(b.place, place)).slice(0, mannequinsInBoss);
-    for (const m of nearest) m.recoil(1);
-    this.boss = new Boss(this.building, nearest.map((m) => m.figure), place, this.built.floor.elevation);
+    for (const m of nearest) m.finishFalling();
+    this.boss = new Boss(this.building, nearest, place, this.built.floor.elevation);
     return this.boss;
   }
 

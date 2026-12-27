@@ -8,8 +8,8 @@ import type { Weapon } from './weapons';
 
 /** Who holds the weapon and what is in front of it. */
 export interface Aim<T extends Target> { built: BuiltFloor; targets: T[]; eye: THREE.Vector3; ahead: THREE.Vector3 }
-export interface Hit<T> { caught: T[]; from: THREE.Vector3; damage: number; /** Whether it bursts, with a bang. */ blast: boolean }
-interface Projectile { mesh: THREE.Object3D; damage: number; radius: number; speed: number; direction: THREE.Vector3; kind: 'plasma' | 'rocket'; flicker(): void }
+export interface Hit<T> { caught: T[]; from: THREE.Vector3; weapon: Weapon; /** Whether it struck with a bang. */ blast: boolean }
+interface Projectile { mesh: THREE.Object3D; weapon: Weapon; radius: number; speed: number; direction: THREE.Vector3; flicker(): void }
 
 /** The shots, rockets, balls of plasma and blasts in the air on one floor. */
 export class WeaponFire {
@@ -18,11 +18,12 @@ export class WeaponFire {
   constructor(private building: THREE.Object3D) {}
 
   /** Fires, and returns what is struck at once. Rockets and plasma strike later, in `update`. */
-  shoot<T extends Target>({ name, damage }: Weapon, { built, targets, eye, ahead }: Aim<T>): Hit<T> | null {
-    const hit = (caught: T[]): Hit<T> => ({ caught, from: eye.clone(), damage, blast: false });
+  shoot<T extends Target>(weapon: Weapon, { built, targets, eye, ahead }: Aim<T>): Hit<T> | null {
+    const { name } = weapon;
+    const hit = (caught: T[]): Hit<T> => ({ caught, from: eye.clone(), weapon, blast: false });
     if (name === 'cleaver') return hit(withinSwing(eye, ahead, targets));
     if (name === 'bfg' || name === 'rocketLauncher') {
-      this.launch(name, damage, eye, ahead);
+      this.launch(weapon, eye, ahead);
       return null;
     }
     const spread = name === 'machineGun' ? 0.025 : 0;
@@ -34,15 +35,15 @@ export class WeaponFire {
     return hit(struck);
   }
 
-  private launch(name: 'bfg' | 'rocketLauncher', damage: number, eye: THREE.Vector3, ahead: THREE.Vector3) {
+  private launch(weapon: Weapon, eye: THREE.Vector3, ahead: THREE.Vector3) {
     const start = eye.clone().addScaledVector(ahead, 0.6).add(new THREE.Vector3(0, -0.15, 0));
     let projectile: Projectile;
-    if (name === 'bfg') {
+    if (weapon.name === 'bfg') {
       const ball = new PlasmaBall();
-      projectile = { mesh: ball.mesh, flicker: () => ball.flicker(), damage, radius: cannon.ballRadius, speed: cannon.ballSpeed, direction: ahead.clone(), kind: 'plasma' };
+      projectile = { mesh: ball.mesh, flicker: () => ball.flicker(), weapon, radius: cannon.ballRadius, speed: cannon.ballSpeed, direction: ahead.clone() };
     } else {
       const { mesh, flame } = buildRocket();
-      projectile = { mesh, flicker: () => flame.scale.setScalar(0.7 + Math.random() * 0.6), damage, radius: rocket.radius, speed: rocket.speed, direction: ahead.clone(), kind: 'rocket' };
+      projectile = { mesh, flicker: () => flame.scale.setScalar(0.7 + Math.random() * 0.6), weapon, radius: rocket.radius, speed: rocket.speed, direction: ahead.clone() };
     }
     projectile.mesh.position.copy(start);
     projectile.mesh.lookAt(start.clone().add(ahead));
@@ -55,7 +56,7 @@ export class WeaponFire {
     this.projectiles = this.projectiles.filter((projectile) => {
       if (!this.fly(projectile, seconds, aim)) return true;
       this.building.remove(projectile.mesh);
-      strike({ caught: this.burst(projectile, aim), from: projectile.mesh.position, damage: projectile.damage, blast: true });
+      strike({ caught: this.burst(projectile, aim), from: projectile.mesh.position, weapon: projectile.weapon, blast: true });
       return false;
     });
     this.effects = this.effects.filter((effect) => {
@@ -77,10 +78,10 @@ export class WeaponFire {
     return false;
   }
 
-  private burst<T extends Target>({ mesh, kind }: Projectile, { built, targets, eye, ahead }: Aim<T>): T[] {
+  private burst<T extends Target>({ mesh, weapon }: Projectile, { built, targets, eye, ahead }: Aim<T>): T[] {
     const at = mesh.position;
     const canReach = (from: THREE.Vector3, to: THREE.Vector3) => hasClearLine(built, from, to);
-    if (kind === 'rocket') {
+    if (weapon.name === 'rocketLauncher') {
       this.show(explosion(at, rocket.blastRadius));
       return targets.filter((t) => Math.hypot(t.place[0] - at.x, t.place[1] - at.z) < rocket.blastRadius + t.radius && canReach(at, t.middle));
     }

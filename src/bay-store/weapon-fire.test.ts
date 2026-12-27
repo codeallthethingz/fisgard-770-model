@@ -2,7 +2,10 @@ import { Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { Point } from '../building-dimensions';
 import { PlayerWeapons } from './player-weapons';
+import { Mannequin } from './mannequin';
+import { mannequinKinds } from './mannequin-kinds';
 import type { BuiltFloor } from './store-floors';
+import { WalkingGrid } from './walking-grid';
 import { WeaponFire } from './weapon-fire';
 import { weaponNamed, type WeaponName } from './weapons';
 
@@ -50,5 +53,39 @@ describe('PlayerWeapons', () => {
     }
     expect(shots).toBeGreaterThan(60);
     expect(shots).toBeLessThan(100);
+  });
+});
+
+describe('a mannequin that is blown up', () => {
+  const grid = new WalkingGrid({ west: 0, east: 20, north: 0, south: 20 }, [{ west: 9, east: 11, north: 4, south: 5 }], 0.35);
+  const burst = () => {
+    const m = new Mannequin(mannequinKinds.plain, [10, 7], 0, 1);
+    m.burst(new Vector3(0, 0, -1), grid);
+    m.finishFalling();
+    return m;
+  };
+  const parts = (m: Mannequin) => m.save().pieces!;
+
+  it('leaves all its parts on open floor', () => {
+    const lying = parts(burst());
+    expect(lying).toHaveLength(10);
+    for (const [x, y, z] of lying) {
+      expect(y).toBeLessThan(0.25);
+      expect(grid.canStand(10 + x, 7 + z)).toBe(true);
+    }
+  });
+  it('lies the same after the game is saved and loaded', () => {
+    const m = burst();
+    const loaded = new Mannequin(mannequinKinds.plain, [10, 7], 0, 1);
+    loaded.restore(m.save(), grid);
+    expect(loaded.standing).toBe(false);
+    parts(loaded).flat().forEach((value, i) => expect(value).toBeCloseTo(parts(m).flat()[i], 1));
+  });
+  it('is whole again when the boss has gathered it', () => {
+    const m = burst();
+    m.gather(0);
+    m.gather(1);
+    const whole = new Mannequin(mannequinKinds.plain, [10, 7], 0, 1);
+    m.figure.children.forEach((part, i) => expect(part.position.distanceTo(whole.figure.children[i].position)).toBeLessThan(0.001));
   });
 });

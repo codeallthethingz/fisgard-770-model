@@ -5,8 +5,51 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>770 Fisgard Street</title>
     <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <!-- Written here so that it shows before any other file has loaded. -->
+    <style>
+      body.loading > :not(#loading) { visibility: hidden; }
+      #loading { display: none; }
+      body.loading #loading { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 28px; background: #1f3d2f; color: #fdf6e3; font: 16px system-ui, sans-serif; perspective: 900px; }
+      #loading-mannequin { position: relative; width: 120px; height: 260px; transform-style: preserve-3d; animation: spin 2.4s linear infinite; }
+      #loading-mannequin svg { position: absolute; inset: 0; }
+      @keyframes spin { to { transform: rotateY(360deg); } }
+      @media (prefers-reduced-motion: reduce) { #loading-mannequin { animation-duration: 12s; } }
+    </style>
   </head>
-  <body>
+  <body class="loading">
+    <div id="loading" role="status">
+      <!-- The body stands in four directions round the same axis, so that it stays solid while it turns. -->
+      <div id="loading-mannequin" aria-hidden="true">
+        <svg viewBox="0 0 120 260" style="transform: rotateY(90deg)"><use href="#mannequin-side" /></svg>
+        <svg viewBox="0 0 120 260" style="transform: rotateY(45deg)"><use href="#mannequin-side" /></svg>
+        <svg viewBox="0 0 120 260" style="transform: rotateY(-45deg)"><use href="#mannequin-side" /></svg>
+        <svg viewBox="0 0 120 260">
+          <g fill="#fdf6e3">
+            <ellipse cx="60" cy="24" rx="15" ry="21" />
+            <path d="M34 62h52l-9 60H43z" />
+            <ellipse cx="60" cy="128" rx="20" ry="14" />
+            <rect x="19" y="60" width="11" height="78" rx="5.5" transform="rotate(8 24 62)" />
+            <rect x="90" y="60" width="11" height="78" rx="5.5" transform="rotate(-8 96 62)" />
+            <rect x="41" y="132" width="16" height="122" rx="8" />
+            <rect x="63" y="132" width="16" height="122" rx="8" />
+          </g>
+          <g fill="#ff7a2f"><circle cx="60" cy="51" r="7" /><circle cx="29" cy="64" r="8" /><circle cx="91" cy="64" r="8" /></g>
+          <defs>
+            <g id="mannequin-side">
+              <g fill="#e2d8bf">
+                <ellipse cx="60" cy="24" rx="16" ry="21" />
+                <path d="M44 62h32l-4 60H48z" />
+                <ellipse cx="60" cy="128" rx="15" ry="14" />
+                <rect x="52" y="132" width="16" height="122" rx="8" />
+              </g>
+              <circle cx="60" cy="51" r="7" fill="#e56a24" />
+            </g>
+          </defs>
+        </svg>
+      </div>
+      <p id="loading-text">Setting up the store</p>
+      <noscript>This page needs JavaScript.</noscript>
+    </div>
     <header>
       <h1>770 Fisgard Street</h1>
       <div role="tablist">
@@ -77,6 +120,6 @@
       </div>
     </section>
     <article id="how-it-was-made" role="tabpanel" aria-labelledby="how-tab" hidden></article>
-    <script type="module" src="/src/main.ts"></script>
+    <script type="module" src="/src/start.ts"></script>
   </body>
 </html>
