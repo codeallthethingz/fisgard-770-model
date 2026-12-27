@@ -116,7 +116,7 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
   const group = shell.build();
   const elevatorDoors = [-1, 1].map((side) => {
     const door = new THREE.Mesh(elevatorDoor, storeMaterials.steel);
-    door.position.set(elevatorShaft.west - 0.07, elevation + 1.13, middleOfCabin + side * 0.56);
+    door.position.set(elevatorShaft.west - 0.035, elevation + doorHeight / 2, middleOfCabin + (side * elevatorDoorWidth) / 2);
     group.add(door);
     return door;
   });
@@ -125,7 +125,10 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
 const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
 
 const middleOfCabin = (elevatorCabin.north + elevatorCabin.south) / 2;
-const elevatorDoor = new THREE.BoxGeometry(0.06, 2.24, 1.1);
+/** Each half reaches past the edge of the doorway, which is 2.2 m wide and 2.3 m high, so that nothing shows round a shut door. */
+export const elevatorDoorWidth = 1.2;
+const doorHeight = 2.4;
+const elevatorDoor = new THREE.BoxGeometry(0.06, doorHeight, elevatorDoorWidth);
 
 function addElevators(set: FixtureSet, height: number) {
   // The shaft is solid but for the cabin that can be entered.

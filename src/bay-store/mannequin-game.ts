@@ -5,6 +5,8 @@ import { BossEnding } from './boss-ending';
 import { Elevator, isFacing } from './elevator';
 import { bossHealth, floorChallenges, kindsOnFloor } from './floor-challenges';
 import { GameSounds } from './game-sounds';
+import { loadHarbourPictures } from './harbour-view';
+import { floorAnnouncement } from './floor-announcement';
 import { controlsHelp, GameScreen, type Message } from './game-screen';
 import { knowsTheControls, type Phase, type Practice, type Progress } from './instructions';
 import { Mannequin } from './mannequin';
@@ -39,7 +41,7 @@ export type StartingPoint = keyof typeof startingPoints;
 /** After closing time the shop's mannequins come alive. Fight up from the main floor, kill the boss, and slide down to dinner. */
 export class MannequinGame {
   isOpen = false;
-  private camera = new THREE.PerspectiveCamera(72, 1, 0.05, 300);
+  private camera = new THREE.PerspectiveCamera(72, 1, 0.05, 1200);
   private weapons = new PlayerWeapons();
   private lights = new THREE.Group();
   private input: PlayerInput;
@@ -198,6 +200,8 @@ export class MannequinGame {
       if (before) m.restore(before, this.grid);
       return m;
     });
+    // They are large, so they load while the last fight goes on.
+    if (challenge === floorChallenges.length - 1) void loadHarbourPictures().then((pictures) => pictures.forEach((picture) => this.renderer.initTexture(picture)));
     this.showFloor(index);
   }
 
@@ -229,7 +233,7 @@ export class MannequinGame {
     if (this.phase === 'wallOpen' && isFacing(this.camera.position, this.ahead, this.ending!.zipLine.handlePlace)) {
       this.phase = 'zipLine';
       this.weapons.group.visible = false;
-      this.sounds?.wind();
+      this.sounds?.wind(16);
       return;
     }
     const button = this.elevator.buttonFaced(this.camera.position, this.ahead);
@@ -238,6 +242,13 @@ export class MannequinGame {
     if (!this.body.jump()) return;
     this.practice.jumps++;
     this.sounds?.jump();
+  }
+
+  /** The elevator operator calls out what the floor sells. */
+  private announceFloor() {
+    const text = floorAnnouncement(this.built.floor, this.year, this.challenge === floorChallenges.length - 1);
+    this.sounds?.announce(text);
+    this.screen.announce(text);
   }
 
   /** Returns false when the button has nothing left to do. */
@@ -266,6 +277,7 @@ export class MannequinGame {
         this.startFloor(this.challenge + 1, this.place);
         this.elevator.setDoors(true);
         this.sounds?.elevator();
+        this.announceFloor();
       }
     } else if (this.phase === 'fighting' && levelDistance(this.place, [46.5, 37]) > 2.5 && this.elevator.isOpen) this.elevator.setDoors(false);
   }
@@ -401,7 +413,7 @@ export class MannequinGame {
   }
 
   private buildEnding(boss: Boss) {
-    return new BossEnding(this.scene, this.building, { ...this.outside!, floors: this.floors.filter((_, i) => i > 0 && i !== 2).map((f) => f.group), fourthFloor: this.built.group }, boss);
+    return new BossEnding(this.building, { ...this.outside!, floors: this.floors.filter((_, i) => i > 0 && i !== 2).map((f) => f.group), fourthFloor: this.built.group }, boss);
   }
 
   private slide(seconds: number) {
@@ -414,7 +426,7 @@ export class MannequinGame {
   private dine(seconds: number) {
     if (this.ending!.sitDown(seconds, this.camera) < 7) return;
     forgetGame();
-    this.showMessage({ title: 'Dinner is served', text: 'The store is quiet, the boss is on the pavement, and your table is ready.', button: 'Play again', afterwards: () => this.newGame(), besideDinner: true });
+    this.showMessage({ title: 'Dinner is served', text: 'The store is quiet, the boss is on the pavement, and your table by the water is ready.', button: 'Play again', afterwards: () => this.newGame(), besideDinner: true });
   }
 
   private moveMannequins(seconds: number) {

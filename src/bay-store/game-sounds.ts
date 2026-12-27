@@ -32,7 +32,7 @@ export class GameSounds {
   stomp() { this.tone('sine', 75, 30, 0.22, 0.3); }
   jump() { this.tone('sine', 160, 330, 0.18, 0.07); }
   refuse() { this.tone('square', 130, 110, 0.25, 0.07); }
-  wind() { this.noise(3.5, 0.12); }
+  wind(seconds: number) { this.noise(seconds, 0.12); }
   hurt() { this.tone('triangle', 180, 90, 0.18, 0.2); }
   elevator() { this.tone('sine', 880, 880, 0.6, 0.1); }
   ride() { this.tone('triangle', 55, 75, 2.4, 0.16); }
@@ -40,7 +40,19 @@ export class GameSounds {
   ugh(voice: number, delay = 0) { this.groan([[640, 480], [1190, 900], [2390, 2200]], 125 * voice, 80 * voice, 0.65, delay); }
   /** "Arrrrgh": a mannequin that dies. */
   argh(voice: number, delay = 0) { this.groan([[760, 460], [1150, 1250], [2500, 1550]], 190 * voice, 62 * voice, 1.35, delay); }
-  close() { void this.context.close(); }
+  /** Speaks with the voice of the browser or the computer, where there is one. */
+  announce(text: string) {
+    if (!('speechSynthesis' in window)) return;
+    speechSynthesis.cancel();
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = 'en-CA';
+    speech.rate = 1.02;
+    speechSynthesis.speak(speech);
+  }
+  close() {
+    if ('speechSynthesis' in window) speechSynthesis.cancel();
+    void this.context.close();
+  }
 
   /** A buzzing throat through the three resonances of a mouth, each gliding from one vowel to the next. */
   private groan(mouth: [from: number, to: number][], from: number, to: number, seconds: number, delay: number) {

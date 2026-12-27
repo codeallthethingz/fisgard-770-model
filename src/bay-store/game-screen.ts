@@ -47,6 +47,12 @@ export class GameScreen {
   }
   hideMessage() { element('game-message').hidden = true; }
 
+  /** Shows what the elevator operator says, long enough to read. */
+  announce(text: string) {
+    element('game-announcement').textContent = text;
+    element('game-announcement').animate([{ opacity: 0 }, { opacity: 1, offset: 0.04 }, { opacity: 1, offset: 0.93 }, { opacity: 0 }], 9000);
+  }
+
   flashHurt() { element('game-hurt').animate([{ opacity: 0.3 }, { opacity: 0 }], 350); }
 
   showStatus({ floor, left, health, energy, armed, collected, held, progress, direction }: Status) {

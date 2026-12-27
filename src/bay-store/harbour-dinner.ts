@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { groundElevation } from '../building-dimensions';
+import { pier } from './harbour-land';
 import { buildFigure } from './mannequin-figure';
 
 const paint = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
@@ -11,22 +11,24 @@ const jacket = paint(0x15171b);
 const wine = paint(0x6d0f22, 0.2);
 const wax = paint(0xf6eccd);
 const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc65a });
-const table = { east: -12.6, south: 47 };
-const street = groundElevation(table.east, table.south);
+const candlelight = 4;
+const table = new THREE.Vector3(-154, pier.deck, 60);
+/** The guest looks past the candles at the Empress and the Parliament Buildings. */
+const yaw = 1.32;
 
-/** Where the guest sits, looking north along Douglas Street past the candles. */
-export const guestSeat = { eye: new THREE.Vector3(table.east, street + 1.32, table.south + 1.25), yaw: 0, pitch: -0.12 };
+export const guestSeat = { eye: new THREE.Vector3(0, 1.32, 1.25).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw).add(table), yaw, pitch: -0.05 };
 
-/** A table for one on Douglas Street, with candles and a mannequin as the waiter. */
-export class StreetDinner {
+/** A table for one on the pier, with candles that burn in the daylight and a mannequin as the waiter. */
+export class HarbourDinner {
   readonly group = new THREE.Group();
   private flames: THREE.Mesh[] = [];
-  private light = new THREE.PointLight(0xffa64a, 16, 26, 1.7);
+  private light = new THREE.PointLight(0xffa64a, candlelight, 26, 1.7);
   private waiter = new THREE.Group();
   private seconds = 0;
 
   constructor() {
-    this.group.position.set(table.east, street, table.south);
+    this.group.position.copy(table);
+    this.group.rotation.y = yaw;
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = this.group) => {
       const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z);
@@ -76,7 +78,7 @@ export class StreetDinner {
   update(seconds: number) {
     this.seconds += seconds;
     const flicker = 1 + 0.09 * Math.sin(this.seconds * 11) + 0.06 * Math.sin(this.seconds * 23.7);
-    this.light.intensity = 16 * flicker;
+    this.light.intensity = candlelight * flicker;
     for (const flame of this.flames) flame.scale.y = flicker;
   }
 

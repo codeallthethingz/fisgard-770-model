@@ -1,26 +1,28 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
 import type { Boss } from './boss';
-import { guestSeat, StreetDinner } from './street-dinner';
+import { HarbourBoats } from './harbour-boats';
+import { guestSeat, HarbourDinner } from './harbour-dinner';
+import { buildHarbourLand } from './harbour-land';
+import { HarbourView } from './harbour-view';
 import { holeCentre, WallHole } from './wall-hole';
 import { ZipLine } from './zip-line';
 
-/** What can be seen from the street, hidden while the player is on the lower floors. */
+/** What can be seen of the building from outside, hidden while the player is on the lower floors. */
 export interface Outside { streets: THREE.Object3D; roof: THREE.Object3D; floors: THREE.Object3D[]; fourthFloor: THREE.Group }
 
-/** From the boss's last charge at the wall to the dinner on the street. */
+/** From the boss's last charge at the wall to the dinner on the pier. */
 export class BossEnding {
   private hole: WallHole | null = null;
   readonly zipLine = new ZipLine();
-  private dinner = new StreetDinner();
-  private background: THREE.Scene['background'];
-  private daylight: { light: THREE.Light; intensity: number }[] = [];
+  private dinner = new HarbourDinner();
+  private harbour = new HarbourView();
+  private boats = new HarbourBoats();
+  private land = buildHarbourLand();
   private seatedFor = 0;
   private landed: THREE.Vector3 | null = null;
 
-  constructor(private scene: THREE.Scene, private building: THREE.Object3D, private outside: Outside, private boss: Boss) {
-    this.background = scene.background;
-  }
+  constructor(private building: THREE.Object3D, private outside: Outside, private boss: Boss) {}
 
   /** The boss runs at the wall. Returns true when it goes through. */
   charge(seconds: number): boolean {
@@ -35,8 +37,8 @@ export class BossEnding {
       return false;
     }
     this.hole = new WallHole(this.outside.fourthFloor);
-    this.building.add(this.hole.rubble, this.zipLine.group, this.dinner.group);
-    this.showNight();
+    this.building.add(this.hole.rubble, this.zipLine.group, this.dinner.group, this.harbour.group, this.boats.group, this.land);
+    this.showOutside();
     return true;
   }
 
@@ -47,23 +49,18 @@ export class BossEnding {
     for (let i = 0; i < 400; i++) this.update(1 / 40);
   }
 
-  private showNight() {
-    this.scene.background = new THREE.Color(0x101a36);
-    this.scene.traverse((light) => {
-      if (light instanceof THREE.DirectionalLight || light instanceof THREE.HemisphereLight) {
-        this.daylight.push({ light, intensity: light.intensity });
-        light.intensity *= light instanceof THREE.DirectionalLight ? 0.12 : 0.3;
-      }
-    });
+  private showOutside() {
     this.outside.streets.visible = this.outside.roof.visible = true;
     for (const floor of this.outside.floors) floor.visible = true;
   }
 
-  /** Falling rubble, the falling boss and the candles. */
+  /** Falling rubble, the falling boss, the candles, the waves and the boats. */
   update(seconds: number) {
     this.hole?.update(seconds);
     this.boss.tumble(seconds);
     this.dinner.update(seconds);
+    this.harbour.update(seconds);
+    this.boats.update(seconds);
   }
 
   /** Walks the guest from the end of the zip line to the chair. Returns how long they have been sitting. */
@@ -79,13 +76,13 @@ export class BossEnding {
     return this.seatedFor;
   }
 
-  /** Puts the building and the daylight back. */
+  /** Takes the harbour away and mends the building. */
   remove() {
     this.hole?.repair();
     this.zipLine.group.removeFromParent();
     this.dinner.group.removeFromParent();
-    this.scene.background = this.background;
-    for (const { light, intensity } of this.daylight) light.intensity = intensity;
+    for (const group of [this.harbour.group, this.boats.group, this.land]) group.removeFromParent();
+    this.harbour.dispose();
     this.outside.roof.visible = false;
   }
 }

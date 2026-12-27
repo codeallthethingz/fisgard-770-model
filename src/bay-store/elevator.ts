@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rectangle, type Point } from '../building-dimensions';
 import { elevatorCabin, elevatorShaft } from './departments';
 import type { Obstacle } from './line-of-fire';
-import type { BuiltFloor } from './store-floors';
+import { elevatorDoorWidth, type BuiltFloor } from './store-floors';
 import { WalkingGrid } from './walking-grid';
 
 const doorSeconds = 1.1;
@@ -94,7 +94,7 @@ export class Elevator {
   }
 
   private slideDoors() {
-    this.built?.elevatorDoors.forEach((door, i) => { door.position.z = 37 + (i ? 1 : -1) * (0.56 + this.open * 1.08); });
+    this.built?.elevatorDoors.forEach((door, i) => { door.position.z = 37 + (i ? 1 : -1) * (elevatorDoorWidth / 2 + this.open * 1.08); });
   }
 
   contains([east, south]: Point) { return east > elevatorCabin.west + 0.36 && east < elevatorCabin.east && south > elevatorCabin.north && south < elevatorCabin.south; }
