@@ -1,4 +1,4 @@
-interface Actions { shoot(): void; digit(n: number): void; pause(): void }
+interface Actions { shoot(): void; pressSpace(): void; pause(): void }
 
 /** Keyboard and mouse for walking about. When the browser refuses to capture the mouse, dragging turns the view instead. */
 export class PlayerInput {
@@ -12,9 +12,8 @@ export class PlayerInput {
     addEventListener('keydown', (event) => {
       if (!this.active) return;
       if (event.code === 'Escape') return actions.pause();
-      if (/^Digit[1-9]$/.test(event.code)) actions.digit(Number(event.code.slice(5)));
       if (event.code === 'Space') event.preventDefault();
-      if (event.code === 'Space' && !event.repeat) actions.shoot();
+      if (event.code === 'Space' && !event.repeat) actions.pressSpace();
       this.held.add(event.code);
     });
     addEventListener('keyup', (event) => this.held.delete(event.code));

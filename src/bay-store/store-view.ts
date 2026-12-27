@@ -108,10 +108,9 @@ export function createStoreView() {
     if (shown) showFloor(null);
   });
   element('play-game').addEventListener('click', () => {
-    store.roof.visible = false;
-    streets.visible = false;
+    store.roof.visible = streets.visible = false;
     stage.controls.enabled = false;
-    game.start(store.floors, 1);
+    game.start(store.floors, { streets, roof: store.roof });
   });
 
   addStore();

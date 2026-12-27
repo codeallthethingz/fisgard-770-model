@@ -5,7 +5,7 @@ const glow = new THREE.MeshBasicMaterial({ color: 0x35ff2a, transparent: true, o
 const metal = new THREE.MeshStandardMaterial({ color: 0x59626a, metalness: 0.6, roughness: 0.35 });
 const darkMetal = new THREE.MeshStandardMaterial({ color: 0x262b30, metalness: 0.5, roughness: 0.5 });
 
-export const cannon = { chargeSeconds: 0.75, shotEnergy: 25, energyPerSecond: 11, ballSpeed: 15, ballRadius: 0.4, blastRadius: 4.5, arcRadius: 13, sweepRadius: 18, sweepHalfAngle: 0.7, shieldRadius: 3 };
+export const cannon = { chargeSeconds: 0.75, shotEnergy: 25, energyPerSecond: 14, ballSpeed: 15, ballRadius: 0.4, blastRadius: 4.5, arcRadius: 13, sweepRadius: 18, sweepHalfAngle: 0.7, shieldRadius: 3 };
 
 /** What the blast at a point destroys: everything close by, and everything further off that the plasma can reach in a straight line. */
 export function caughtInBlast<T extends { middle: THREE.Vector3 }>(at: THREE.Vector3, targets: T[], canReach: (from: THREE.Vector3, to: THREE.Vector3) => boolean): T[] {

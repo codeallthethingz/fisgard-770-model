@@ -9,9 +9,56 @@ export class GameSounds {
     this.noise(0.7, 0.2);
   }
   clatter() { this.noise(0.12, 0.1); }
+  crash() {
+    this.tone('sawtooth', 90, 22, 1.6, 0.3);
+    this.noise(1.8, 0.45);
+  }
+  stomp() { this.tone('sine', 75, 30, 0.22, 0.3); }
+  refuse() { this.tone('square', 130, 110, 0.25, 0.07); }
+  wind() { this.noise(3.5, 0.12); }
   hurt() { this.tone('triangle', 180, 90, 0.18, 0.2); }
   elevator() { this.tone('sine', 880, 880, 0.6, 0.1); }
+  ride() { this.tone('triangle', 55, 75, 2.4, 0.16); }
+  /** "Ughhh": a mannequin that is hit but still stands. */
+  ugh(voice: number, delay = 0) { this.groan([[640, 480], [1190, 900], [2390, 2200]], 125 * voice, 80 * voice, 0.65, delay); }
+  /** "Arrrrgh": a mannequin that dies. */
+  argh(voice: number, delay = 0) { this.groan([[760, 460], [1150, 1250], [2500, 1550]], 190 * voice, 62 * voice, 1.35, delay); }
   close() { void this.context.close(); }
+
+  /** A buzzing throat through the three resonances of a mouth, each gliding from one vowel to the next. */
+  private groan(mouth: [from: number, to: number][], from: number, to: number, seconds: number, delay: number) {
+    const start = this.context.currentTime + delay;
+    const end = start + seconds;
+    const throat = new OscillatorNode(this.context, { type: 'sawtooth', frequency: from });
+    throat.frequency.setValueAtTime(from, start);
+    throat.frequency.exponentialRampToValueAtTime(to, end);
+    const rasp = new OscillatorNode(this.context, { type: 'square', frequency: 27 });
+    rasp.connect(new GainNode(this.context, { gain: from * 0.12 })).connect(throat.frequency);
+    const breath = new AudioBufferSourceNode(this.context, { buffer: this.hiss(seconds) });
+    const breathLevel = new GainNode(this.context, { gain: 0.05 });
+    // The breath grows as the voice runs out.
+    breathLevel.gain.setValueAtTime(0.05, start);
+    breathLevel.gain.linearRampToValueAtTime(0.5, end);
+    breath.connect(breathLevel);
+    const loudness = new GainNode(this.context, { gain: 0 });
+    loudness.gain.setValueAtTime(0.0001, start);
+    loudness.gain.exponentialRampToValueAtTime(0.5, start + 0.05);
+    loudness.gain.setValueAtTime(0.5, start + seconds * 0.5);
+    loudness.gain.exponentialRampToValueAtTime(0.001, end);
+    mouth.forEach(([first, last], i) => {
+      const resonance = new BiquadFilterNode(this.context, { type: 'bandpass', frequency: first, Q: 7 });
+      resonance.frequency.setValueAtTime(first, start);
+      resonance.frequency.linearRampToValueAtTime(last, end);
+      throat.connect(resonance);
+      breathLevel.connect(resonance);
+      resonance.connect(new GainNode(this.context, { gain: [1, 0.6, 0.25][i] })).connect(loudness);
+    });
+    loudness.connect(this.context.destination);
+    for (const source of [throat, rasp, breath]) {
+      source.start(start);
+      source.stop(end);
+    }
+  }
 
   private tone(type: OscillatorType, from: number, to: number, seconds: number, volume: number) {
     const now = this.context.currentTime;
@@ -22,11 +69,15 @@ export class GameSounds {
     oscillator.stop(now + seconds);
   }
 
-  private noise(seconds: number, volume: number) {
-    const buffer = this.context.createBuffer(1, this.context.sampleRate * seconds, this.context.sampleRate);
+  private hiss(seconds: number): AudioBuffer {
+    const buffer = this.context.createBuffer(1, Math.ceil(this.context.sampleRate * seconds), this.context.sampleRate);
     const samples = buffer.getChannelData(0);
     for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
-    const source = new AudioBufferSourceNode(this.context, { buffer });
+    return buffer;
+  }
+
+  private noise(seconds: number, volume: number) {
+    const source = new AudioBufferSourceNode(this.context, { buffer: this.hiss(seconds) });
     source.connect(new BiquadFilterNode(this.context, { type: 'lowpass', frequency: 900 })).connect(this.fading(volume, seconds));
     source.start();
   }

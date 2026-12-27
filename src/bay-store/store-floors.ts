@@ -3,7 +3,7 @@ import { floorElevation, outline, rectangle, type Rectangle } from '../building-
 import { addHeritageFronts } from '../heritage-facade';
 import { materials } from '../materials';
 import { SolidBatch } from '../solid-batch';
-import { departmentAreas, elevatorShaft, storeFloors, type StoreFloor, type StoreYear } from './departments';
+import { departmentAreas, elevatorCabin, elevatorShaft, storeFloors, type StoreFloor, type StoreYear } from './departments';
 import { FixtureSet, placeFixtures, storeMaterials } from './fixtures';
 
 export interface BuiltFloor {
@@ -16,6 +16,8 @@ export interface BuiltFloor {
   /** Department names that face the viewer from outside. */
   nameLabels: THREE.Group;
   obstacles: Rectangle[];
+  /** The two halves of the middle elevator's door, north then south. */
+  elevatorDoors: THREE.Mesh[];
 }
 
 const columnRadius = 0.32;
@@ -107,14 +109,27 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
   lid.box(storeMaterials.linen, extent, ceiling, ceiling + 0.05, false);
   for (let east = extent.west + 3.7; east < extent.east; east += 7.34) for (let south = 3.4; south < extent.south; south += 6.74)
     lid.shape(lamp, new THREE.SphereGeometry(0.2, 12, 8), east, ceiling - 0.3, south);
-  return { floor, group: shell.build(), ceiling: lid.build(), hangingSigns, nameLabels, obstacles };
+  const group = shell.build();
+  const elevatorDoors = [-1, 1].map((side) => {
+    const door = new THREE.Mesh(elevatorDoor, storeMaterials.steel);
+    door.position.set(elevatorShaft.west - 0.07, elevation + 1.13, middleOfCabin + side * 0.56);
+    group.add(door);
+    return door;
+  });
+  return { floor, elevatorDoors, group, ceiling: lid.build(), hangingSigns, nameLabels, obstacles };
 }
 const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
 
+const middleOfCabin = (elevatorCabin.north + elevatorCabin.south) / 2;
+const elevatorDoor = new THREE.BoxGeometry(0.06, 2.24, 1.1);
+
 function addElevators(set: FixtureSet, height: number) {
-  set.box(storeMaterials.wall, elevatorShaft, 0, height);
+  // The shaft is solid but for the cabin that can be entered.
+  const { west, north, east, south: end } = elevatorShaft;
+  for (const part of [rectangle(west, north, east, elevatorCabin.north), rectangle(west, elevatorCabin.south, east, end), rectangle(elevatorCabin.east, elevatorCabin.north, east, elevatorCabin.south)]) set.box(storeMaterials.wall, part, 0, height);
+  set.box(storeMaterials.wall, elevatorCabin, 2.3, height);
   set.obstacle(elevatorShaft);
-  for (const south of [32.5, 37, 41.5]) {
+  for (const south of [32.5, 41.5]) {
     set.box(storeMaterials.darkWood, rectangle(elevatorShaft.west - 0.06, south - 1.05, elevatorShaft.west, south + 1.05), 0, 2.2);
     for (const half of [-0.47, 0.47]) set.box(storeMaterials.steel, rectangle(elevatorShaft.west - 0.1, south + half - 0.44, elevatorShaft.west - 0.04, south + half + 0.44), 0.02, 2.1);
   }

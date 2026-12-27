@@ -61,8 +61,9 @@ dd { margin: 0; }
 #game-status strong { font-size: 17px; }
 #game-status label { display: grid; grid-template-columns: 60px 180px; align-items: center; }
 #game-status meter { width: 180px; }
-#game-elevator { position: absolute; top: 20px; left: 50%; translate: -50%; margin: 0; padding: 8px 14px; background: #10151acc; border-radius: 8px; }
+#game-instruction { position: absolute; top: 24px; left: 50%; translate: -50%; width: max-content; max-width: min(560px, calc(100vw - 32px)); margin: 0; padding: 12px 18px; font-size: 18px; text-align: center; background: #10151acc; border-radius: 8px; }
 #game-message { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(420px, calc(100vw - 32px)); padding: 22px; background: #fff; color: #1d2329; border-radius: 8px; pointer-events: auto; }
+#game-message.beside-dinner { top: auto; bottom: 24px; left: 24px; translate: none; width: 300px; }
 #game-message p { margin: 0 0 16px; }
 #game-resume { background: #2c7a33; color: #fff; }
 #game-resume:hover { background: #236329; }
