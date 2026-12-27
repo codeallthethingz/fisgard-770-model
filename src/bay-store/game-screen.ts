@@ -5,7 +5,7 @@ import { instructionFor, type Progress } from './instructions';
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 export const controlsHelp = usesTouch
-  ? 'Left thumb: walk, and push further to run. Right thumb: drag to look, hold Fire to shoot. Tap a weapon to change to it. Jump also presses the button you look at, and is then called Use. There is more to see with the phone held sideways.'
+  ? 'Left thumb: walk, and push further to run. Right thumb: drag to look. Hold Fire, in the middle, to shoot. Tap a weapon to change to it. Jump also presses the button you look at, and is then called Use. There is more to see with the phone held sideways.'
   : 'W A S D or arrow keys to move, Shift to run, mouse to look, click to fire, 1 to 6 to change weapons. The space bar jumps, and presses the button you look at.';
 
 export interface Message { title: string; text: string; button: string; afterwards?: () => void; canStartOver?: boolean; besideDinner?: boolean }
