@@ -492,17 +492,14 @@ export class MannequinGame {
     });
   }
 
-  /** Where the arrow on the screen points: a weapon, the last mannequins, the elevator button or the zip line. */
+  /** Where the arrow on the screen points: a weapon, the last mannequins or the elevator button. Only the first floor has it. */
   private get goal(): Point | null {
+    if (this.challenge > 0) return null;
     if (this.phase === 'cleared') return this.elevator.isOpen && !this.elevator.contains(this.place) ? [47.7, 37] : this.elevator.nextButton(this.place);
-    if (this.phase === 'wallOpen') {
-      const { x, z } = this.ending!.zipLine.handlePlace;
-      return [x, z];
-    }
     const { standing, progress, pickups } = this;
     if (this.phase !== 'fighting') return null;
-    // The first floor introduces its two weapons one after the other.
-    const isNext = this.challenge > 0 || !this.weapons.held || progress.killed > 0;
+    // The two weapons are introduced one after the other.
+    const isNext = !this.weapons.held || progress.killed > 0;
     if (pickups.next && isNext) return pickups.next.place;
     if (!standing.length || standing.length > 3) return null;
     return standing.reduce((a, b) => (levelDistance(a.place, this.place) < levelDistance(b.place, this.place) ? a : b)).place;

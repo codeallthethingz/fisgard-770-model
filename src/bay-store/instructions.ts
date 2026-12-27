@@ -23,7 +23,7 @@ export const knowsTheControls = (p: Progress) => p.metresWalked > 4 && p.radians
 function onLaterFloor({ left, killed, weaponToFind }: Progress): string {
   if (!weaponToFind) return killed === 0 ? kindsExplained : '';
   const found = `the ${weaponToFind.label === 'BFG' ? 'BFG' : weaponToFind.label.toLowerCase()}`;
-  return left ? `Follow the arrow to ${found}. ${killed === 0 ? kindsExplained : ''}`.trim() : `Pick up ${found} to finish this floor.`;
+  return left ? `Find ${found}: it lies in a green light. ${killed === 0 ? kindsExplained : ''}`.trim() : `Pick up ${found} to finish this floor.`;
 }
 
 /** What the player should do next. The first floor explains everything; later floors only say what is new. */
@@ -52,7 +52,7 @@ export function instructionFor(p: Progress): string {
     bossAssembling: 'Something is putting itself together.',
     bossFight: 'Kill the boss.',
     bossFalling: '',
-    wallOpen: 'The boss broke through the wall. Follow the arrow to the hole, look at the zip line handle and press the space bar.',
+    wallOpen: 'The boss broke through the wall. Go to the hole, look at the zip line handle and press the space bar.',
     zipLine: '',
     dinner: '',
   }[p.phase];
