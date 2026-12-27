@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { Point } from '../building-dimensions';
 import { SolidBatch } from '../solid-batch';
 import { departmentAreas, elevatorLanding, storeFloors, type StoreYear } from './departments';
 import { WalkingGrid } from './walking-grid';
@@ -19,6 +20,22 @@ describe.each(cases)('$name', ({ floor, year }) => {
     grid.aimAt([(elevatorLanding.west + elevatorLanding.east) / 2, 37]);
     const cutOff = grid.openPlaces().filter((place) => grid.distance(place) === Infinity);
     expect(cutOff).toEqual([]);
+  });
+});
+
+describe.each(cases)('$name', ({ floor, year }) => {
+  it('lets a mannequin reach the player from anywhere', () => {
+    const { obstacles } = layOutFloor(floor, year, new SolidBatch());
+    const grid = new WalkingGrid(floor.extent, obstacles, 0.35);
+    const player: Point = [46.1, 37];
+    grid.aimAt(player);
+    const stuck = grid.openPlaces().filter((_, i) => i % 211 === 0).filter((start) => {
+      // Mannequins push each other about, so they rarely stand in the middle of a cell.
+      let at = grid.move(start, 0.21, -0.17);
+      for (let step = 0; step < 6000 && Math.hypot(at[0] - player[0], at[1] - player[1]) > 0.95; step++) at = grid.stepToward(at, player, 0.033);
+      return Math.hypot(at[0] - player[0], at[1] - player[1]) > 0.95;
+    });
+    expect(stuck).toEqual([]);
   });
 });
 

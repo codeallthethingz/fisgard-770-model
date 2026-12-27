@@ -213,17 +213,18 @@ export class MannequinGame {
       }
       return;
     }
-    const toward = away < 2 ? this.place : this.current.grid.next(m.place) ?? this.place;
-    const length = Math.hypot(toward[0] - m.place[0], toward[1] - m.place[1]) || 1;
-    let [east, south] = [(toward[0] - m.place[0]) / length, (toward[1] - m.place[1]) / length];
+    const before = m.place;
+    const after = this.current.grid.stepToward(before, this.place, m.speed * seconds);
+    let [east, south] = [0, 0];
     for (const other of this.standing) {
-      const apart = Math.hypot(m.place[0] - other.place[0], m.place[1] - other.place[1]);
+      const apart = Math.hypot(before[0] - other.place[0], before[1] - other.place[1]);
       if (other === m || apart > 0.7 || apart === 0) continue;
-      east += ((m.place[0] - other.place[0]) / apart) * 0.6;
-      south += ((m.place[1] - other.place[1]) / apart) * 0.6;
+      east += (before[0] - other.place[0]) / apart;
+      south += (before[1] - other.place[1]) / apart;
     }
-    m.walk(seconds, toward);
-    m.moveTo(this.current.grid.move(m.place, east * m.speed * seconds, south * m.speed * seconds));
+    const push = 0.6 * m.speed * seconds;
+    m.walk(seconds, after === before ? this.place : after);
+    m.moveTo(this.current.grid.move(after, east * push, south * push));
   }
 
   private get atElevator() {

@@ -56,6 +56,37 @@ export class WalkingGrid {
     return this.centre(this.neighbours(at).reduce((best, i) => (this.steps[i] >= 0 && this.steps[i] < this.steps[best] ? i : best), at));
   }
 
+  /** Walks up to `length` metres along the way to the target last aimed at. */
+  stepToward(from: Point, target: Point, length: number): Point {
+    const at = this.nearestOpen(from);
+    if (at === null) return from;
+    const near = Math.hypot(target[0] - from[0], target[1] - from[1]) < 2;
+    const straight = [near ? target : null, this.next(from)].find((goal) => goal && this.isClear(from, goal));
+    // When a corner is in the way, first back to the middle of the aisle: the way between two middles is always clear.
+    const goal = straight ?? this.centre(at);
+    const [east, south] = [goal[0] - from[0], goal[1] - from[1]];
+    const share = Math.min(1, length / (Math.hypot(east, south) || 1));
+    return straight ? [from[0] + east * share, from[1] + south * share] : this.move(from, east * share, south * share);
+  }
+
+  /** Whether a walker can go in a straight line from one place it can stand on to another. */
+  private isClear(from: Point, to: Point): boolean {
+    const r = this.radius;
+    return this.canStand(...from) && this.canStand(...to) && !this.obstacles.some((o) => {
+      let [enters, leaves] = [0, 1];
+      for (const [start, end, low, high] of [[from[0], to[0], o.west - r, o.east + r], [from[1], to[1], o.north - r, o.south + r]]) {
+        if (start === end) {
+          if (start <= low || start >= high) return false;
+          continue;
+        }
+        const [a, b] = [(low - start) / (end - start), (high - start) / (end - start)];
+        enters = Math.max(enters, Math.min(a, b));
+        leaves = Math.min(leaves, Math.max(a, b));
+      }
+      return enters < leaves;
+    });
+  }
+
   openPlaces(): Point[] {
     return Array.from(this.blocked.keys()).filter((i) => !this.blocked[i]).map((i) => this.centre(i));
   }
