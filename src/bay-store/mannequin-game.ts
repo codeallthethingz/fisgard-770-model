@@ -161,7 +161,8 @@ export class MannequinGame {
     this.untilNextWakes = 5;
     this.fire.clear();
     const { floor, obstacles } = this.built;
-    this.grid = new WalkingGrid(floor.extent, obstacles, bodyRadius);
+    this.elevator.goTo(this.built);
+    this.grid = this.elevator.openGrid;
     // The boss is too big for the aisles and wades through the goods.
     this.bossGrid = new WalkingGrid(floor.extent, obstacles.filter(reachesCeiling), 0.8);
     this.pursuit = new MannequinPursuit(this.grid, new WalkingGrid(floor.extent, obstacles, bodyRadius));
@@ -173,7 +174,6 @@ export class MannequinGame {
       if (before) m.restore(before, this.grid);
       return m;
     });
-    this.elevator.goTo(this.built);
     this.showFloor(index);
   }
 
@@ -192,7 +192,7 @@ export class MannequinGame {
   }
 
   private movePlayer(seconds: number) {
-    this.practice.metresWalked += this.body.move(seconds, this.input, this.elevator.gridFor(this.place, this.grid));
+    this.practice.metresWalked += this.body.move(seconds, this.input, this.elevator.gridFor(this.place));
     this.practice.radiansTurned += Math.abs(this.input.yaw - this.camera.rotation.y);
     const shake = this.phase === 'riding' ? 0.008 * Math.sin(this.rideSeconds * 47) : 0;
     this.camera.position.set(this.place[0], this.built.floor.elevation + eyeHeight + this.body.height + shake, this.place[1]);
@@ -249,7 +249,7 @@ export class MannequinGame {
   private countChange(changed: boolean) { if (changed) this.practice.weaponChanges++; }
 
   private pullTrigger() {
-    if (this.paused || this.elevator.contains(this.place) || !this.weapons.pullTrigger()) return;
+    if (this.paused || !this.weapons.pullTrigger()) return;
     if (this.weapons.held?.name === 'bfg') this.sounds?.charge();
   }
 
@@ -259,7 +259,7 @@ export class MannequinGame {
     if (found) this.collect(found);
     if (this.input.triggerHeld && this.weapons.held?.automatic) this.pullTrigger();
     const targets = [...this.standing, ...(this.boss && this.phase === 'bossFight' ? [this.boss] : [])];
-    const aim = { built: this.built, targets, eye: this.camera.position.clone(), ahead: this.ahead };
+    const aim = { built: { floor: this.built.floor, obstacles: this.elevator.shotObstacles }, targets, eye: this.camera.position.clone(), ahead: this.ahead };
     const fired = this.weapons.update(seconds);
     if (fired) {
       this.practice.shotsFired++;

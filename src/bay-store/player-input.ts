@@ -37,8 +37,9 @@ export class PlayerInput {
     });
     addEventListener('mousemove', (event) => {
       if (!this.active || !(this.captured || event.buttons)) return;
+      // Up and down are inverted: pulling the mouse back looks up.
       this.yaw -= event.movementX * 0.0023;
-      this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch - event.movementY * 0.0023));
+      this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + event.movementY * 0.0023));
     });
     document.addEventListener('pointerlockchange', () => {
       const lost = this.captured && !document.pointerLockElement;

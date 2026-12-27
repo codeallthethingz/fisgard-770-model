@@ -5,7 +5,7 @@ import { energyPerSecond, weaponNamed, weapons, type Weapon, type WeaponName } f
 const swingSeconds = 0.3;
 /** Where each weapon is held, right of and below the eye. The BFG places itself. */
 const heldAt: Record<WeaponName, [x: number, y: number, z: number]> = {
-  cleaver: [0.3, -0.36, -0.6], pistol: [0.2, -0.24, -0.55], machineGun: [0.24, -0.27, -0.5], railGun: [0.26, -0.28, -0.5], bfg: [0, 0, 0], rocketLauncher: [0.3, -0.22, -0.5],
+  cleaver: [0.3, -0.36, -0.6], pistol: [0.2, -0.24, -0.55], machineGun: [0.24, -0.27, -0.5], railGun: [0.26, -0.28, -0.5], bfg: [0, 0, 0], rocketLauncher: [0.27, -0.24, -0.5],
 };
 
 /** The weapons the player has collected, and the one in hand. */
@@ -21,6 +21,8 @@ export class PlayerWeapons {
 
   constructor() {
     for (const { model } of this.models.values()) this.group.add(model);
+    // At full size it hides a third of the view.
+    this.models.get('rocketLauncher')!.model.scale.setScalar(0.6);
     this.reset([], null, 100);
   }
 

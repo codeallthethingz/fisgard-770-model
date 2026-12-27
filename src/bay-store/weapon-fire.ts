@@ -1,13 +1,12 @@
 import * as THREE from 'three';
-import { alongLine, hasClearLine, isSolid, touches, withinSwing, type Target } from './line-of-fire';
+import { alongLine, hasClearLine, isSolid, touches, withinSwing, type Surroundings, type Target } from './line-of-fire';
 import { cannon, caughtInBlast, caughtInSweep, PlasmaBall, PlasmaBlast } from './plasma-cannon';
 import { buildRocket, rocket } from './rocket';
 import { explosion, shotStreak, type Effect } from './shot-effects';
-import type { BuiltFloor } from './store-floors';
 import type { Weapon } from './weapons';
 
 /** Who holds the weapon and what is in front of it. */
-export interface Aim<T extends Target> { built: BuiltFloor; targets: T[]; eye: THREE.Vector3; ahead: THREE.Vector3 }
+export interface Aim<T extends Target> { built: Surroundings; targets: T[]; eye: THREE.Vector3; ahead: THREE.Vector3 }
 export interface Hit<T> { caught: T[]; from: THREE.Vector3; weapon: Weapon; /** Whether it struck with a bang. */ blast: boolean }
 interface Projectile { mesh: THREE.Object3D; weapon: Weapon; radius: number; speed: number; direction: THREE.Vector3; flicker(): void }
 

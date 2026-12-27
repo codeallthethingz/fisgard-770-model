@@ -4,19 +4,25 @@ import type { BuiltFloor } from './store-floors';
 
 export interface Target { place: Point; middle: THREE.Vector3; radius: number; height: number }
 
+/** What stands in the way. `isWall` marks a wall or door that its shape does not give away. */
+export interface Obstacle extends Rectangle { isWall?: boolean }
+/** What can stop a shot on a floor. */
+export interface Surroundings { floor: BuiltFloor['floor']; obstacles: Obstacle[] }
+
 /** Columns and the elevator shaft reach the ceiling. Goods stand up to about chest height, and shots pass over them. */
-export function reachesCeiling(o: Rectangle) {
+export function reachesCeiling(o: Obstacle) {
+  if (o.isWall) return true;
   const [width, depth] = [o.east - o.west, o.south - o.north];
   return Math.abs(width - depth) < 0.01 || width > 7;
 }
 
-export function isSolid({ floor, obstacles }: BuiltFloor, at: THREE.Vector3): boolean {
+export function isSolid({ floor, obstacles }: Surroundings, at: THREE.Vector3): boolean {
   const { extent: e } = floor;
   if (at.y < floor.elevation + 0.1 || at.y > floor.ceiling - 0.1 || at.x < e.west || at.x > e.east || at.z < e.north || at.z > e.south) return true;
   return obstacles.some((o) => at.x > o.west && at.x < o.east && at.z > o.north && at.z < o.south && (at.y < floor.elevation + 1.2 || reachesCeiling(o)));
 }
 
-export function hasClearLine(built: BuiltFloor, from: THREE.Vector3, to: THREE.Vector3): boolean {
+export function hasClearLine(built: Surroundings, from: THREE.Vector3, to: THREE.Vector3): boolean {
   const steps = Math.ceil(from.distanceTo(to) / 0.3);
   // Skips the first half metre, which may lie inside whatever was struck.
   for (let i = 2; i < steps; i++) if (isSolid(built, from.clone().lerp(to, i / steps).setY(built.floor.elevation + 1.5))) return false;
@@ -28,7 +34,7 @@ export function touches({ place, radius, height }: Target, at: THREE.Vector3, fl
 }
 
 /** What a bullet strikes, nearest first, and where it ends. A piercing one goes on through every target to the wall. */
-export function alongLine<T extends Target>(built: BuiltFloor, eye: THREE.Vector3, direction: THREE.Vector3, targets: T[], piercing: boolean): { struck: T[]; end: THREE.Vector3 } {
+export function alongLine<T extends Target>(built: Surroundings, eye: THREE.Vector3, direction: THREE.Vector3, targets: T[], piercing: boolean): { struck: T[]; end: THREE.Vector3 } {
   const struck: T[] = [];
   const at = eye.clone();
   for (let far = 0; far < 90 && !isSolid(built, at); far += 0.1) {
