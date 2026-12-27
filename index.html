@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>770 Fisgard Street</title>
+    <link rel="icon" href="data:," />
+  </head>
+  <body>
+    <header>
+      <h1>770 Fisgard Street</h1>
+      <div role="tablist">
+        <button type="button" role="tab" id="model-tab" aria-controls="model" aria-selected="true">3D model</button>
+        <button type="button" role="tab" id="how-tab" aria-controls="how-it-was-made" aria-selected="false">How it was made</button>
+      </div>
+    </header>
+    <main id="model" role="tabpanel" aria-labelledby="model-tab">
+    <div id="view"></div>
+    <aside id="controls">
+      <nav id="levels" aria-label="Levels"></nav>
+      <label id="spacing-control">Space between floors
+        <input id="floor-spacing" type="range" min="0" max="12" step="0.1" value="0" />
+      </label>
+      <label id="cut-control" hidden><span>Cut height <output id="cut-value"></output></span>
+        <input id="cut-height" type="range" min="0.3" max="5" step="0.1" value="1.5" />
+      </label>
+      <button type="button" id="photo-toggle" aria-pressed="false">Overlay photos</button>
+      <label id="photo-control" hidden>Photo strength
+        <input id="photo-strength" type="range" min="10" max="100" value="100" />
+      </label>
+      <ul id="legend" hidden>
+        <li class="street">Street side</li>
+        <li class="courtyard">Courtyard side</li>
+        <li class="corner">Corner</li>
+        <li class="penthouse">Penthouse</li>
+      </ul>
+    </aside>
+    <section id="apartment" aria-live="polite" hidden>
+      <h2 id="apartment-name"></h2>
+      <ul id="apartment-facts"></ul>
+    </section>
+    </main>
+    <article id="how-it-was-made" role="tabpanel" aria-labelledby="how-tab" hidden></article>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
