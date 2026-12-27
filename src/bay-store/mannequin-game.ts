@@ -72,6 +72,9 @@ export class MannequinGame {
     element('game').hidden = false;
     this.goToFloor(firstFloor);
     this.resize();
+    // Shows the floor and full bars behind the start message.
+    this.movePlayer(0);
+    this.showStatus();
     this.showMessage('The store is closed', `The mannequins on all six floors have come alive. Break every one. ${controlsHelp}`, 'Start');
   }
 
