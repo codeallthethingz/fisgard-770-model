@@ -51,6 +51,8 @@ export class GameSounds {
     this.voice.connect(this.context.destination);
     this.voice.start();
   }
+  /** A browser keeps the sound off until the player has pressed something. */
+  wakeUp() { void this.context.resume(); }
   close() { void this.context.close(); }
 
   /** A buzzing throat through the three resonances of a mouth, each gliding from one vowel to the next. */

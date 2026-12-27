@@ -93,11 +93,10 @@
         </div>
         <nav id="store-floors" aria-label="Floors"></nav>
         <button type="button" id="store-photo-toggle" aria-pressed="false">Overlay photos</button>
-        <p id="store-photo-note" hidden></p>
+        <details id="store-photo-note" open hidden><summary>About these photos</summary><p id="store-photo-text"></p></details>
         <button type="button" id="play-game">Fight the mannequins</button>
-        <p id="game-needs-keyboard">The game needs a keyboard and mouse.</p>
       </aside>
-      <aside id="store-directory" aria-label="What was sold"></aside>
+      <details id="store-directory" open><summary>What was sold</summary><div id="store-departments"></div></details>
       <div id="game" hidden>
         <div id="game-crosshair"></div>
         <div id="game-hurt"></div>
@@ -106,6 +105,12 @@
           <span id="game-left"></span>
           <label>Health <meter id="game-health" min="0" max="100" low="30" value="100"></meter></label>
           <label>Energy <meter id="game-energy" min="0" max="100" low="16" value="100"></meter></label>
+        </div>
+        <div id="touch-controls" hidden>
+          <div id="touch-stick"><div id="touch-thumb"></div></div>
+          <button type="button" id="touch-fire">Fire</button>
+          <button type="button" id="touch-jump">Jump</button>
+          <button type="button" id="touch-pause">Pause</button>
         </div>
         <ol id="game-weapons" aria-label="Weapons"></ol>
         <p id="game-instruction" aria-live="polite" hidden></p>

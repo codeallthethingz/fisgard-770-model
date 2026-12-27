@@ -45,10 +45,10 @@ ul { margin: 0; padding: 0; list-style: none; }
 #store-floors { display: grid; gap: 4px; }
 #play-game { width: 100%; margin-top: 14px; background: #2c7a33; color: #fff; text-align: center; }
 #play-game:hover { background: #236329; }
-#game-needs-keyboard { display: none; margin: 12px 0 0; }
 #store-directory { top: 64px; right: 16px; width: 300px; max-height: calc(100vh - 80px); overflow-y: auto; }
 #store-directory h2:not(:first-child) { margin-top: 18px; }
 #store-directory p { margin: 0; }
+summary { display: none; cursor: pointer; }
 dl { margin: 0; }
 dt { font-weight: 600; margin-top: 8px; }
 dd { margin: 0; }
@@ -75,19 +75,63 @@ dd { margin: 0; }
 #game-message p { margin: 0 0 16px; }
 #game-resume { background: #2c7a33; color: #fff; }
 #game-resume:hover { background: #236329; }
-@media (pointer: coarse) { #play-game { display: none; } #game-needs-keyboard { display: block; } }
-@media (max-width: 640px) {
+#store-photo-note { margin: 6px 0 0; font-size: 12px; }
+#store-photo-note p { margin: 0; }
+#touch-controls { position: absolute; inset: 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#touch-controls button { position: absolute; display: grid; place-content: center; padding: 0; border: 2px solid #ffffff80; border-radius: 50%; background: #10151a80; color: #fff; font-weight: 600; }
+#touch-controls #touch-fire { left: calc(50% - 46px); bottom: 28px; width: 92px; height: 92px; background: #b3261ea0; }
+#touch-controls #touch-jump { left: calc(50% - 32px); bottom: 132px; width: 64px; height: 64px; }
+#touch-controls #touch-pause { top: 8px; right: 8px; width: 64px; height: 40px; border-radius: 8px; }
+#touch-stick { position: absolute; left: 80px; bottom: 76px; width: 96px; height: 96px; margin-left: -48px; border: 2px solid #ffffff80; border-radius: 50%; background: #10151a40; opacity: 0.6; }
+#touch-stick.held { opacity: 1; margin: -48px; }
+#touch-stick.running { border-color: #7dff6a; }
+#touch-thumb { position: absolute; inset: 24px; border-radius: 50%; background: #ffffffb0; }
+@media (pointer: coarse) {
+  #game-status { left: 8px; top: 8px; bottom: auto; padding: 6px 10px; gap: 0; font-size: 12px; }
+  #game-status strong { font-size: 14px; }
+  #game-status label { grid-template-columns: 46px 84px; }
+  #game-status meter { width: 84px; }
+  #game-weapons { top: 100px; left: 8px; right: auto; bottom: auto; display: flex; padding: 0; background: none; }
+  #game-weapons li { display: none; min-width: 40px; height: 40px; padding: 0 12px; place-items: center; background: #10151acc; pointer-events: auto; }
+  #game-weapons li.collected { display: flex; }
+  #game-weapons li:not(.held) span { display: none; }
+  #game-weapons kbd { width: auto; }
+  #game-weapons li.held kbd { margin-right: 6px; }
+  #game-instruction { top: 148px; padding: 8px 12px; font-size: 14px; }
+  #game-direction { top: 232px; }
+  #game-announcement { bottom: 208px; padding: 8px 12px; font-size: 15px; }
+  #game-message { max-height: calc(100% - 16px); overflow-y: auto; }
+}
+@media (pointer: coarse) and (max-height: 500px) {
+  #game-weapons { top: 8px; left: 170px; }
+  #game-instruction { top: 56px; max-width: 420px; }
+  #game-direction { top: 106px; }
+  #touch-controls #touch-jump { left: calc(50% - 122px); bottom: 20px; }
+  #game-announcement { left: auto; right: 8px; bottom: 12px; translate: none; max-width: calc(50vw - 70px); }
+}
+/* The same condition is in screen-kind.ts. */
+@media (max-width: 640px), (max-height: 500px) {
+  summary { display: list-item; font-weight: 600; }
   #store-controls { top: 56px; left: 8px; right: 8px; width: auto; padding: 10px; }
-  #store-floors { display: flex; overflow-x: auto; }
-  #store-directory { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 34vh; }
+  #store-controls { display: flex; flex-wrap: wrap; gap: 8px; }
+  #store-floors { display: flex; overflow-x: auto; order: -1; flex: 1 1 320px; min-width: 0; }
+  #store-years { margin: 0; flex: 1; }
+  #store-photo-toggle { width: auto; margin: 0; flex: 1; white-space: nowrap; text-align: center; }
+  #store-photo-note { margin: 0; flex: 1 1 100%; }
+  #play-game { position: fixed; right: 8px; bottom: 8px; width: auto; margin: 0; padding: 11px 16px; }
+  #store-directory { top: auto; left: 8px; right: auto; bottom: 8px; width: auto; padding: 11px 14px; }
+  #store-directory[open] { right: 8px; bottom: 60px; max-height: 45vh; }
+  #store-directory[open] summary { margin-bottom: 10px; }
   header { gap: 10px; padding: 0 8px; }
   header h1 { display: none; }
   header button { padding: 6px; font-size: 13px; }
   #controls { top: 56px; left: 8px; right: 8px; width: auto; padding: 10px; }
-  #levels { display: flex; overflow-x: auto; margin-bottom: 8px; }
+  #controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  #controls label { flex: 1 1 140px; margin: 0; }
+  #photo-toggle { width: auto; margin: 0; white-space: nowrap; }
+  #levels { display: flex; overflow-x: auto; margin: 0; flex: 1 1 320px; min-width: 0; }
   button { flex: none; }
   button span { display: none; }
-  #legend { display: flex; gap: 10px; font-size: 12px; margin-top: 6px; }
+  #legend { display: flex; flex: 1 1 100%; gap: 10px; font-size: 12px; margin: 0; }
   #apartment { left: 8px; right: 8px; bottom: 8px; width: auto; }
 }
-#store-photo-note { margin: 6px 0 0; font-size: 12px; }

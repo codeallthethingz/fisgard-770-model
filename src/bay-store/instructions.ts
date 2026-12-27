@@ -27,24 +27,25 @@ function onLaterFloor({ left, killed, weaponToFind }: Progress): string {
 }
 
 /** What the player should do next. The first floor explains everything; later floors only say what is new. */
-export function instructionFor(p: Progress): string {
+export function instructionFor(p: Progress, touch = false): string {
+  const use = touch ? 'tap Use' : 'press the space bar';
   if (p.phase === 'fighting') {
     if (!p.isFirstFloor) return onLaterFloor(p);
-    if (p.metresWalked <= 4) return 'Walk with W A S D or the arrow keys. Hold Shift to run.';
-    if (p.radiansTurned <= 1) return 'Move the mouse to look around.';
-    if (p.jumps === 0) return 'Press the space bar to jump. A jump takes you over counters, and frees you when you are stuck.';
+    if (p.metresWalked <= 4) return touch ? 'Walk with your left thumb: put it on the left of the screen and push. Push further to run.' : 'Walk with W A S D or the arrow keys. Hold Shift to run.';
+    if (p.radiansTurned <= 1) return touch ? 'Drag on the right of the screen to look around.' : 'Move the mouse to look around.';
+    if (p.jumps === 0) return `${touch ? 'Tap Jump.' : 'Press the space bar to jump.'} A jump takes you over counters, and frees you when you are stuck.`;
     if (!p.collected.includes('cleaver')) return 'Follow the arrow and walk into the green light to pick up the cleaver.';
-    if (p.shotsFired === 0) return 'Click to swing the cleaver.';
+    if (p.shotsFired === 0) return touch ? 'Tap Fire to swing the cleaver.' : 'Click to swing the cleaver.';
     if (p.killed === 0) return 'Now kill a mannequin: let it come close, and chop. The bar above its head shows how much it has left.';
     if (!p.collected.includes('pistol')) return 'Good. Now follow the arrow to the pistol.';
-    if (p.weaponChanges === 0) return 'The number keys change weapons: press 1 for the cleaver and 2 for the pistol. The mouse wheel does too.';
+    if (p.weaponChanges === 0) return touch ? 'Tap a weapon’s number to change to it.' : 'The number keys change weapons: press 1 for the cleaver and 2 for the pistol. The mouse wheel does too.';
     return `Kill the other ${p.left} to unlock the elevator.`;
   }
   if (p.phase === 'cleared') {
-    if (p.inCabin) return 'Look at the UP button and press the space bar.';
+    if (p.inCabin) return `Look at the UP button and ${use}.`;
     if (p.doorsOpen) return 'Walk into the elevator.';
     return p.isFirstFloor
-      ? 'Floor cleared. Follow the arrow to the elevators, look at the green button and press the space bar.'
+      ? `Floor cleared. Follow the arrow to the elevators, look at the green button and ${use}.`
       : 'Floor cleared. Call the elevator with its green button.';
   }
   return {
@@ -52,7 +53,7 @@ export function instructionFor(p: Progress): string {
     bossAssembling: 'Something is putting itself together.',
     bossFight: 'Kill the boss.',
     bossFalling: '',
-    wallOpen: 'The boss broke through the wall. Go to the hole, look at the zip line handle and press the space bar.',
+    wallOpen: `The boss broke through the wall. Go to the hole, look at the zip line handle and ${use}.`,
     zipLine: '',
     dinner: '',
   }[p.phase];

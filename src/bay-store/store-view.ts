@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { floorElevation } from '../building-dimensions';
+import { phoneSized } from '../screen-kind';
 import { createStage } from '../stage';
 import { buildStreets } from '../streets';
 import { storeFloors, type StoreYear } from './departments';
@@ -25,6 +26,10 @@ export function createStoreView(address: URLSearchParams) {
   let photoOverlay = overlayPhotos();
   let interiorPhotos = new InteriorPhotos(year);
   const photoButton = element<HTMLButtonElement>('store-photo-toggle');
+  // A phone has no room for the texts beside the store, so there they open at a tap.
+  const foldTexts = () => { for (const id of ['store-directory', 'store-photo-note']) element<HTMLDetailsElement>(id).open = !phoneSized.matches; };
+  foldTexts();
+  phoneSized.addEventListener('change', foldTexts);
   const game = new MannequinGame(renderer, scene, building, () => {
     stage.controls.enabled = true;
     stage.resize();
@@ -42,7 +47,7 @@ export function createStoreView(address: URLSearchParams) {
     photoOverlay.setStrength(shown ? 1 : 0);
     element('store-photo-note').hidden = !shown;
     interiorPhotos.show(shown ? shownFloor : null);
-    element('store-photo-note').textContent = shownFloor === null ? storePhotos[year].note : interiorNote(year, shownFloor);
+    element('store-photo-text').textContent = shownFloor === null ? storePhotos[year].note : interiorNote(year, shownFloor);
   }
 
   function addStore() {
@@ -62,7 +67,7 @@ export function createStoreView(address: URLSearchParams) {
 
   function fillDirectory() {
     const shown = shownFloor === null ? [...storeFloors].reverse() : [storeFloors[shownFloor]];
-    element('store-directory').replaceChildren(...shown.flatMap((floor) => {
+    element('store-departments').replaceChildren(...shown.flatMap((floor) => {
       const list = document.createElement('dl');
       for (const { name, goods } of floor.departments[year]) list.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: goods }));
       const title = Object.assign(document.createElement('h2'), { textContent: floor.name });

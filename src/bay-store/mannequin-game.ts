@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
+import { usesTouch } from '../screen-kind';
 import { Boss, mannequinsInBoss } from './boss';
 import { BossEnding } from './boss-ending';
 import { Elevator, isFacing } from './elevator';
@@ -33,6 +34,10 @@ const landing: Point = [44.4, 37];
 const bossPlaces: Point[] = [[22, 25], [22, 49], [43, 25], [43, 49]];
 
 const noPractice: Practice = { metresWalked: 0, radiansTurned: 0, jumps: 0, shotsFired: 0, weaponChanges: 0 };
+/** Degrees up and down that the player sees, and the fewest from left to right, which count on an upright phone. */
+const [tallView, narrowestView] = [72, 58];
+/** Radians from a target within which firing by touch turns the view onto it. */
+const aimHelpWithin = 0.16;
 const levelDistance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The parts of the game that a link can open, and what the first message calls them. */
@@ -42,7 +47,7 @@ export type StartingPoint = keyof typeof startingPoints;
 /** After closing time the shop's mannequins come alive. Fight up from the main floor, kill the boss, and slide down to dinner. */
 export class MannequinGame {
   isOpen = false;
-  private camera = new THREE.PerspectiveCamera(72, 1, 0.05, 1200);
+  private camera = new THREE.PerspectiveCamera(tallView, 1, 0.05, 1200);
   private weapons = new PlayerWeapons();
   private lights = new THREE.Group();
   private input: PlayerInput;
@@ -110,7 +115,7 @@ export class MannequinGame {
     // Shows the floor and full bars behind the message.
     this.movePlayer(0);
     this.showStatus();
-    if (startAt) this.showMessage({ title: startingPoints[startAt], text: `You have all six weapons; keys 1 to 6 change them. ${controlsHelp}`, button: 'Start' });
+    if (startAt) this.showMessage({ title: startingPoints[startAt], text: `You have all six weapons. ${controlsHelp}`, button: 'Start' });
     else if (saved?.year === year) this.showMessage({ title: 'Welcome back', text: `You are where you left off. ${controlsHelp}`, button: 'Continue', canStartOver: true });
     else this.showMessage({ title: 'The store is closed', text: `The mannequins have come alive, on five floors. The main floor teaches you how to fight them. If they get you, you start over. ${controlsHelp}`, button: 'Start' });
   }
@@ -149,6 +154,8 @@ export class MannequinGame {
     const { clientWidth, clientHeight } = this.renderer.domElement.parentElement!;
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / clientHeight;
+    const { degToRad, radToDeg } = THREE.MathUtils;
+    this.camera.fov = Math.max(tallView, radToDeg(2 * Math.atan(Math.tan(degToRad(narrowestView / 2)) / this.camera.aspect)));
     this.camera.updateProjectionMatrix();
   }
 
@@ -232,10 +239,13 @@ export class MannequinGame {
     this.camera.rotation.set(this.input.pitch, this.input.yaw, 0);
   }
 
+  /** Whether the player looks at the handle of the zip line, within reach. */
+  private get facesHandle() { return this.phase === 'wallOpen' && isFacing(this.camera.position, this.ahead, this.ending!.zipLine.handlePlace); }
+
   /** The space bar uses what the player looks at; otherwise it jumps. */
   private pressSpace() {
     if (this.paused || this.phase === 'zipLine' || this.phase === 'dinner') return;
-    if (this.phase === 'wallOpen' && isFacing(this.camera.position, this.ahead, this.ending!.zipLine.handlePlace)) {
+    if (this.facesHandle) {
       this.phase = 'zipLine';
       this.weapons.group.visible = false;
       this.sounds?.wind(16);
@@ -298,8 +308,10 @@ export class MannequinGame {
     this.untilNextUgh -= seconds;
     const found = this.pickups.update(seconds, this.place);
     if (found) this.collect(found);
-    if (this.input.triggerHeld && this.weapons.held?.automatic) this.pullTrigger();
     const targets = [...this.standing, ...(this.boss && this.phase === 'bossFight' ? [this.boss] : [])];
+    if (this.input.triggerHeld && usesTouch && !this.input.isLooking) this.helpAim(seconds, targets);
+    // The thumb that fires also aims, so by touch every weapon goes on firing.
+    if (this.input.triggerHeld && (usesTouch || this.weapons.held?.automatic)) this.pullTrigger();
     const aim = { built: { floor: this.built.floor, obstacles: this.elevator.shotObstacles }, targets, eye: this.camera.position.clone(), ahead: this.ahead };
     const fired = this.weapons.update(seconds);
     if (fired) {
@@ -498,6 +510,22 @@ export class MannequinGame {
     this.showMessage({ title: this.boss ? 'The boss got you' : 'The mannequins got you', text: `You got as far as the ${this.built.floor.name.toLowerCase()}.`, button: 'Start over', afterwards: () => this.newGame() });
   }
 
+  /** Turns the view onto the nearest target that is almost aimed at, as a thumb is less exact than a mouse. */
+  private helpAim(seconds: number, targets: (Mannequin | Boss)[]) {
+    const { ahead, input, camera: { position } } = this;
+    const away = (target: Mannequin | Boss) => target.middle.distanceTo(position);
+    // One that is close fills more of the view.
+    const isAlmostAimedAt = (target: Mannequin | Boss) => target.middle.sub(position).angleTo(ahead) < Math.max(aimHelpWithin, 0.6 / away(target));
+    const built = { floor: this.built.floor, obstacles: this.elevator.shotObstacles };
+    const [target] = targets.filter((t) => isAlmostAimedAt(t) && hasClearLine(built, position, t.middle)).sort((a, b) => away(a) - away(b));
+    if (!target) return;
+    const to = target.middle.sub(position);
+    const share = Math.min(1, seconds * 12);
+    const turn = Math.atan2(-to.x, -to.z) - input.yaw;
+    input.yaw += Math.atan2(Math.sin(turn), Math.cos(turn)) * share;
+    input.pitch += (Math.atan2(to.y, Math.hypot(to.x, to.z)) - input.pitch) * share;
+  }
+
   private showStatus() {
     const { progress, goal, place } = this;
     this.screen.showStatus({
@@ -508,6 +536,7 @@ export class MannequinGame {
       armed: this.weapons.group.visible,
       collected: this.weapons.collected,
       held: this.weapons.held,
+      canUse: this.facesHandle || (this.phase === 'cleared' && !!this.elevator.buttonFaced(this.camera.position, this.ahead)),
       progress,
       direction: goal && this.input.yaw - Math.atan2(place[0] - goal[0], place[1] - goal[1]),
     });
@@ -578,6 +607,7 @@ export class MannequinGame {
     this.paused = false;
     this.screen.hideMessage();
     this.input.capture();
+    this.sounds?.wakeUp();
     if (this.isNewGame) this.announceFloor();
     this.isNewGame = false;
   }
