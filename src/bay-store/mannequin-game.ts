@@ -309,7 +309,7 @@ export class MannequinGame {
     const found = this.pickups.update(seconds, this.place);
     if (found) this.collect(found);
     const targets = [...this.standing, ...(this.boss && this.phase === 'bossFight' ? [this.boss] : [])];
-    if (this.input.triggerHeld && usesTouch) this.helpAim(seconds, targets);
+    if (this.input.triggerHeld && usesTouch && !this.input.isLooking) this.helpAim(seconds, targets);
     // The thumb that fires also aims, so by touch every weapon goes on firing.
     if (this.input.triggerHeld && (usesTouch || this.weapons.held?.automatic)) this.pullTrigger();
     const aim = { built: { floor: this.built.floor, obstacles: this.elevator.shotObstacles }, targets, eye: this.camera.position.clone(), ahead: this.ahead };

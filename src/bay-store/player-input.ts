@@ -13,6 +13,7 @@ export class PlayerInput {
   private active = false;
   private captured = false;
   private touch: TouchControls;
+  private lastLook = 0;
 
   constructor(private surface: HTMLElement, actions: Actions) {
     this.touch = new TouchControls({
@@ -60,8 +61,12 @@ export class PlayerInput {
     });
   }
 
+  /** Whether the player is turning the view, or did a moment ago. */
+  get isLooking() { return performance.now() - this.lastLook < 250; }
+
   /** Up and down are inverted: pulling the mouse or a finger back looks up. */
   private look(right: number, down: number) {
+    this.lastLook = performance.now();
     this.yaw -= right;
     this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + down));
   }
