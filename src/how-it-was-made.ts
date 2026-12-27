@@ -1,5 +1,5 @@
 interface Picture { file: string; caption: string; credit: string; link: string }
-interface Step { title: string; text: string; pictures: Picture[] }
+interface Step { title: string; text: string; pictures: Picture[]; documents?: { name: string; link: string }[] }
 
 const merrick = { credit: 'Merrick Architecture', link: 'https://merrickarch.com/work/bay-site-redevelopment/' };
 const raef = { credit: 'RAEF Architecture + Aerial Visual Media', link: 'https://architecturalphotographer.com/featured-the-hudson' };
@@ -52,6 +52,23 @@ const steps: Step[] = [
       { file: 'elevator-lobby.jpg', caption: 'Ground-floor elevator lobby', ...raef },
     ],
   },
+  {
+    title: 'The Bay store',
+    text: 'The store’s newspaper ads print the floor under each item. Six ads from September and October 1921, when the store opened, and two from March 1977 gave the departments. The scans are hard to read in places: furniture on the fourth floor in 1921 rests on a smudged label. The company magazine describes the opening and the restaurant. Where each department stood on its floor, the counters and racks, the elevators, the mezzanine’s size and the lower floor’s depth are invented. The street fronts are today’s, including the part of the building added in 1939.',
+    pictures: [],
+    documents: [
+      { name: 'Daily Colonist, 18 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_14' },
+      { name: '28 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_22' },
+      { name: '29 September 1921', link: 'https://archive.org/details/dailycolonist0921uvic_23' },
+      { name: '1 October 1921', link: 'https://archive.org/details/dailycolonist0921uvic_25' },
+      { name: '11 October 1921', link: 'https://archive.org/details/dailycolonist0921uvic_33' },
+      { name: '12 October 1921', link: 'https://archive.org/details/dailycolonist0921uvic_34' },
+      { name: '25 March 1977', link: 'https://archive.org/details/dailycolonist19770325' },
+      { name: '31 March 1977', link: 'https://archive.org/details/dailycolonist19770331' },
+      { name: 'The Beaver, October 1921', link: 'https://archive.org/details/sim_canadas-history_1921-10_2_1' },
+      { name: 'Canada’s Historic Places, on the 1939 extension', link: 'https://www.historicplaces.ca/en/rep-reg/place-lieu.aspx?id=1488&pid=0' },
+    ],
+  },
 ];
 
 const certainty: [string, string][] = [
@@ -71,10 +88,11 @@ export function fillHowItWasMade(page: HTMLElement) {
   page.append(create('h2', { textContent: 'How it was made' }));
   const rows = certainty.map(([kind, what]) => create('tr', {}, create('th', { textContent: kind, scope: 'row' }), create('td', { textContent: what })));
   page.append(create('table', {}, ...rows));
-  for (const { title, text, pictures } of steps) {
+  for (const { title, text, pictures, documents = [] } of steps) {
     const figures = pictures.map(({ file, caption, credit, link }) => create('figure', {},
       create('a', { href: `photos/${file}`, target: '_blank' }, create('img', { src: `photos/${file}`, alt: caption, loading: 'lazy' })),
       create('figcaption', {}, create('span', { textContent: `${caption}. ` }), create('a', { href: link, target: '_blank', rel: 'noopener', textContent: credit }))));
-    page.append(create('section', {}, create('h3', { textContent: title }), create('p', { textContent: text }), create('div', { className: 'pictures' }, ...figures)));
+    page.append(create('section', {}, create('h3', { textContent: title }), create('p', { textContent: text }), create('div', { className: 'pictures' }, ...figures),
+      create('ul', {}, ...documents.map(({ name, link }) => create('li', {}, create('a', { href: link, target: '_blank', rel: 'noopener', textContent: name }))))));
   }
 }

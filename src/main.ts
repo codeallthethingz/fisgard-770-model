@@ -1,46 +1,21 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { listings, squareMetres } from './apartments';
 import { buildPlates, paintPlate, type ApartmentPlate } from './apartment-plates';
 import { floorElevation, groundElevation, outline } from './building-dimensions';
 import { buildLevels } from './building';
 import { fillHowItWasMade } from './how-it-was-made';
 import { PhotoOverlay } from './photo-overlay';
+import { createStage } from './stage';
 import { buildStreets } from './streets';
+import { createStoreView } from './bay-store/store-view';
 import './style.css';
 
 const levelNames: Record<number, string> = { 6: 'Penthouses, upper', 5: 'Roof garden and penthouses', 4: 'Apartments with mezzanines', 3: 'Apartments', 2: 'Apartments and courtyard', 1: 'Shops and lobby' };
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-element('view').append(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xe6ebef);
-scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a0, 1.7));
-const sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
-sun.position.set(-55, 85, 60);
-sun.castShadow = true;
-sun.shadow.mapSize.set(4096, 4096);
-sun.shadow.normalBias = 0.12;
-Object.assign(sun.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, far: 230 });
-scene.add(sun);
-
-const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 600);
-const controls = new OrbitControls(camera, renderer.domElement);
-controls.enableDamping = true;
-controls.minDistance = 4;
-controls.maxDistance = 260;
-controls.zoomToCursor = true;
-controls.maxPolarAngle = Math.PI * 0.495;
-
-// The scene's origin is the middle of the building at level 1.
+const stage = createStage(element('view'), { left: 250, right: 0 });
+const { renderer, camera, building, flyTo, resize } = stage;
 const base = floorElevation[1];
-const building = new THREE.Group();
-building.position.set(-outline.east / 2, -base, -outline.south / 2);
-scene.add(building);
 const streets = new THREE.Group();
 streets.add(buildStreets());
 building.add(streets);
@@ -68,7 +43,6 @@ const cutSlider = element<HTMLInputElement>('cut-height');
 const spreadSlider = element<HTMLInputElement>('floor-spacing');
 let shownLevel: number | null = null;
 let selected: ApartmentPlate | null = null;
-let flight: { position: THREE.Vector3; target: THREE.Vector3 } | null = null;
 
 function applyCut() {
   if (shownLevel === null) {
@@ -102,14 +76,6 @@ function select(plate: ApartmentPlate | null) {
     ...(listing?.squareFeet ? [`${listing.squareFeet.toLocaleString('en-CA')} sq ft in its listing`] : []),
     ...(listing ? [listing.note] : ['Walls and position are estimates']),
   ].map((text) => Object.assign(document.createElement('li'), { textContent: text })));
-}
-
-function flyTo(position: THREE.Vector3, target: THREE.Vector3, atOnce = false) {
-  if (atOnce) {
-    camera.position.copy(position);
-    controls.target.copy(target);
-    flight = null;
-  } else flight = { position, target };
 }
 
 function showLevel(level: number | null, atOnce = false) {
@@ -155,10 +121,8 @@ function addButtons() {
 
 const pointerDown = new THREE.Vector2();
 renderer.domElement.addEventListener('pointerdown', (event) => {
-  flight = null;
   pointerDown.set(event.clientX, event.clientY);
 });
-renderer.domElement.addEventListener('wheel', () => { flight = null; }, { passive: true });
 renderer.domElement.addEventListener('pointerup', (event) => {
   if (shownLevel === null || pointerDown.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 5) return;
   const box = renderer.domElement.getBoundingClientRect();
@@ -169,16 +133,6 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   const hit = ray.intersectObjects(plates.flatMap((p) => p.meshes))[0];
   select(hit ? plates.find((p) => p.meshes.includes(hit.object as THREE.Mesh))! : null);
 });
-
-function resize() {
-  const { clientWidth, clientHeight } = element('view');
-  if (!clientWidth) return;
-  renderer.setSize(clientWidth, clientHeight);
-  camera.aspect = clientWidth / clientHeight;
-  // On wide windows the building is centred in the space beside the controls.
-  const panel = clientWidth > 640 ? 250 : 0;
-  camera.setViewOffset(clientWidth, clientHeight, -panel / 2, 0, clientWidth, clientHeight);
-}
 
 function addStreetName(text: string, east: number, south: number, turned: boolean) {
   const canvas = Object.assign(document.createElement('canvas'), { width: 1024, height: 128 });
@@ -215,26 +169,30 @@ photoSlider.addEventListener('input', applyPhotos);
 
 const howItWasMade = element('how-it-was-made');
 fillHowItWasMade(howItWasMade);
-function showTab(tab: 'model' | 'how') {
-  howItWasMade.hidden = tab === 'model';
-  element('model').hidden = tab === 'how';
-  element('model-tab').setAttribute('aria-selected', String(tab === 'model'));
-  element('how-tab').setAttribute('aria-selected', String(tab === 'how'));
-  if (tab === 'model') resize();
+type Tab = 'model' | 'store' | 'how';
+const tabPanels: Record<Tab, HTMLElement> = { model: element('model'), store: element('bay-store'), how: howItWasMade };
+let shownTab: Tab = 'model';
+let storeView: ReturnType<typeof createStoreView> | null = null;
+function showTab(tab: Tab) {
+  shownTab = tab;
+  for (const [name, panel] of Object.entries(tabPanels)) {
+    panel.hidden = name !== tab;
+    element(`${name}-tab`).setAttribute('aria-selected', String(name === tab));
+  }
+  // Built on first use, so the page opens as fast as before.
+  if (tab === 'store') storeView ??= createStoreView();
+  resizeShown();
 }
-element('model-tab').addEventListener('click', () => showTab('model'));
-element('how-tab').addEventListener('click', () => showTab('how'));
-addEventListener('resize', resize);
+function resizeShown() {
+  if (shownTab === 'model') resize();
+  if (shownTab === 'store') storeView?.resize();
+}
+for (const tab of ['model', 'store', 'how'] as const) element(`${tab}-tab`).addEventListener('click', () => showTab(tab));
+addEventListener('resize', resizeShown);
 resize();
 showLevel(null, true);
 
 renderer.setAnimationLoop(() => {
-  if (element('model').hidden) return;
-  if (flight) {
-    camera.position.lerp(flight.position, 0.09);
-    controls.target.lerp(flight.target, 0.09);
-    if (camera.position.distanceTo(flight.position) < 0.1) flight = null;
-  }
-  controls.update();
-  renderer.render(scene, camera);
+  if (shownTab === 'model') stage.render();
+  if (shownTab === 'store') storeView?.render();
 });

@@ -5,7 +5,7 @@ header { position: fixed; inset: 0 0 auto; height: 48px; display: flex; align-it
 header h1 { margin: 0; white-space: nowrap; }
 [role='tablist'] { display: flex; gap: 6px; }
 button[aria-selected='true'] { background: #1f4e63; color: #fff; }
-#view { position: fixed; inset: 48px 0 0; }
+#view, #store-view { position: fixed; inset: 48px 0 0; }
 #how-it-was-made { position: fixed; inset: 48px 0 0; overflow-y: auto; padding: 24px max(16px, calc(50vw - 540px)) 60px; background: #fff; }
 #how-it-was-made section { margin-top: 32px; }
 #how-it-was-made h2 { font-size: 22px; margin-bottom: 12px; }
@@ -20,8 +20,8 @@ figure img { width: 100%; max-height: 520px; object-fit: contain; background: #f
 figcaption { margin-top: 5px; font-size: 13px; }
 #photo-toggle { width: 100%; margin-top: 10px; }
 #photo-control { margin-top: 8px; }
-#view canvas { display: block; touch-action: none; }
-#controls, #apartment { position: fixed; background: #fffffff0; border: 1px solid #cfd6dc; border-radius: 8px; padding: 14px; }
+#view canvas, #store-view canvas { display: block; touch-action: none; }
+#controls, #apartment, #store-controls, #store-directory { position: fixed; background: #fffffff0; border: 1px solid #cfd6dc; border-radius: 8px; padding: 14px; }
 #controls { top: 64px; left: 16px; width: 236px; }
 #apartment { right: 16px; bottom: 16px; width: 290px; }
 h1, h2 { font-size: 17px; margin: 0 0 10px; }
@@ -39,9 +39,40 @@ ul { margin: 0; padding: 0; list-style: none; }
 #legend { margin-top: 12px; }
 #legend li::before { content: ''; display: inline-block; width: 11px; height: 11px; margin-right: 7px; border-radius: 2px; background: var(--plate); }
 .street { --plate: #e9c46a; } .courtyard { --plate: #7fb77e; } .corner { --plate: #e08e5b; } .penthouse { --plate: #8fa8d6; }
+#store-controls { top: 64px; left: 16px; width: 200px; }
+#store-years { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; margin-bottom: 12px; }
+#store-years button { text-align: center; }
+#store-floors { display: grid; gap: 4px; }
+#play-game { width: 100%; margin-top: 14px; background: #2c7a33; color: #fff; text-align: center; }
+#play-game:hover { background: #236329; }
+#game-needs-keyboard { display: none; margin: 12px 0 0; }
+#store-directory { top: 64px; right: 16px; width: 300px; max-height: calc(100vh - 80px); overflow-y: auto; }
+#store-directory h2:not(:first-child) { margin-top: 18px; }
+#store-directory p { margin: 0; }
+dl { margin: 0; }
+dt { font-weight: 600; margin-top: 8px; }
+dd { margin: 0; }
+.playing header, .playing #store-controls, .playing #store-directory { display: none; }
+.playing #store-view { inset: 0; }
+#game { position: fixed; inset: 0; pointer-events: none; color: #fff; }
+#game-crosshair { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border: 2px solid #7dff6a; border-radius: 50%; }
+#game-hurt { position: absolute; inset: 0; background: #d1240f; opacity: 0; }
+#game-status { position: absolute; left: 20px; bottom: 20px; display: grid; gap: 3px; padding: 12px 16px; background: #10151acc; border-radius: 8px; }
+#game-status strong { font-size: 17px; }
+#game-status label { display: grid; grid-template-columns: 60px 180px; align-items: center; }
+#game-status meter { width: 180px; }
+#game-elevator { position: absolute; top: 20px; left: 50%; translate: -50%; margin: 0; padding: 8px 14px; background: #10151acc; border-radius: 8px; }
+#game-message { position: absolute; left: 50%; top: 50%; translate: -50% -50%; width: min(420px, calc(100vw - 32px)); padding: 22px; background: #fff; color: #1d2329; border-radius: 8px; pointer-events: auto; }
+#game-message p { margin: 0 0 16px; }
+#game-resume { background: #2c7a33; color: #fff; }
+#game-resume:hover { background: #236329; }
+@media (pointer: coarse) { #play-game { display: none; } #game-needs-keyboard { display: block; } }
 @media (max-width: 640px) {
+  #store-controls { top: 56px; left: 8px; right: 8px; width: auto; padding: 10px; }
+  #store-floors { display: flex; overflow-x: auto; }
+  #store-directory { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 34vh; }
   header { gap: 10px; padding: 0 8px; }
-  header h1 { font-size: 13px; }
+  header h1 { display: none; }
   header button { padding: 6px; font-size: 13px; }
   #controls { top: 56px; left: 8px; right: 8px; width: auto; padding: 10px; }
   #levels { display: flex; overflow-x: auto; margin-bottom: 8px; }

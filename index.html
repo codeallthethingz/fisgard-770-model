@@ -11,6 +11,7 @@
       <h1>770 Fisgard Street</h1>
       <div role="tablist">
         <button type="button" role="tab" id="model-tab" aria-controls="model" aria-selected="true">3D model</button>
+        <button type="button" role="tab" id="store-tab" aria-controls="bay-store" aria-selected="false">The Bay store</button>
         <button type="button" role="tab" id="how-tab" aria-controls="how-it-was-made" aria-selected="false">How it was made</button>
       </div>
     </header>
@@ -40,6 +41,36 @@
       <ul id="apartment-facts"></ul>
     </section>
     </main>
+    <section id="bay-store" role="tabpanel" aria-labelledby="store-tab" hidden>
+      <div id="store-view"></div>
+      <aside id="store-controls">
+        <div id="store-years" role="group" aria-label="Year">
+          <button type="button" data-year="1921" aria-pressed="true">1921</button>
+          <button type="button" data-year="1977" aria-pressed="false">1977</button>
+        </div>
+        <nav id="store-floors" aria-label="Floors"></nav>
+        <button type="button" id="play-game">Fight the mannequins</button>
+        <p id="game-needs-keyboard">The game needs a keyboard and mouse.</p>
+      </aside>
+      <aside id="store-directory" aria-label="What was sold"></aside>
+      <div id="game" hidden>
+        <div id="game-crosshair"></div>
+        <div id="game-hurt"></div>
+        <div id="game-status">
+          <strong id="game-floor"></strong>
+          <span id="game-left"></span>
+          <label>Health <meter id="game-health" min="0" max="100" low="30" value="100"></meter></label>
+          <label>Plasma <meter id="game-energy" min="0" max="100" low="25" value="100"></meter></label>
+        </div>
+        <p id="game-elevator" hidden>Elevator: 1 lower main, 2 main, 3 mezzanine, 4 second, 5 third, 6 fourth</p>
+        <div id="game-message" hidden>
+          <h2 id="game-title"></h2>
+          <p id="game-text"></p>
+          <button type="button" id="game-resume"></button>
+          <button type="button" id="game-leave">Leave the game</button>
+        </div>
+      </div>
+    </section>
     <article id="how-it-was-made" role="tabpanel" aria-labelledby="how-tab" hidden></article>
     <script type="module" src="/src/main.ts"></script>
   </body>
