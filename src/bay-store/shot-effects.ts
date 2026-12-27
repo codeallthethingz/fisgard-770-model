@@ -24,6 +24,36 @@ export function explosion(at: THREE.Vector3, radius: number): Effect {
   });
 }
 
+/** Bits that fly out from a point and drop. */
+export function splinters(at: THREE.Vector3, colour: number): Effect {
+  const count = 16;
+  const lastsSeconds = 0.8;
+  const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.025, 0.07, 0.012), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.4 }), count);
+  mesh.frustumCulled = false;
+  mesh.position.copy(at);
+  const bits = Array.from({ length: count }, () => ({ velocity: new THREE.Vector3(Math.random() - 0.5, Math.random() * 0.9 + 0.1, Math.random() - 0.5).multiplyScalar(5), turn: new THREE.Euler(Math.random() * 6, Math.random() * 6, 0), spin: Math.random() * 14 }));
+  const bit = new THREE.Object3D();
+  const effect = fading(mesh, lastsSeconds, (left) => {
+    const age = (1 - left) * lastsSeconds;
+    bits.forEach(({ velocity, turn, spin }, i) => {
+      bit.position.copy(velocity).multiplyScalar(age);
+      bit.position.y = Math.max(-0.04, bit.position.y - 4.9 * age * age);
+      bit.rotation.set(turn.x + spin * age, turn.y, spin * age);
+      bit.scale.setScalar(Math.min(1, left * 3));
+      bit.updateMatrix();
+      mesh.setMatrixAt(i, bit.matrix);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+  });
+  return {
+    ...effect,
+    dispose() {
+      mesh.dispose();
+      effect.dispose();
+    },
+  };
+}
+
 function fading(mesh: THREE.Mesh<THREE.BufferGeometry, THREE.Material>, lastsSeconds: number, show: (left: number) => void): Effect {
   let age = 0;
   show(1);

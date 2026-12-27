@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
-import { BurstPieces } from './burst-pieces';
+import { BurstPieces, burstPush, type Push } from './burst-pieces';
 import type { WalkingGrid } from './walking-grid';
 import { HealthBar } from './health-bar';
 import type { SavedMannequin } from './saved-game';
@@ -37,8 +37,10 @@ export class Mannequin {
   private home: Pose[];
   /** Where they lay when the boss began to gather them. */
   private scattered: Pose[] | null = null;
+  /** Shattered parts, which grow back in the boss. */
+  private growing: THREE.Mesh[] = [];
 
-  constructor(readonly kind: MannequinKind, public place: Point, private floor: number, speedFactor: number) {
+  constructor(readonly kind: MannequinKind, public place: Point, private floor: number, speedFactor: number, /** From the floor to the ceiling. */ private headroom = 4) {
     this.parts = buildFigure(kind);
     this.home = this.poses();
     this.speed = (1.5 + Math.random() * 1.1) * speedFactor * kind.speed;
@@ -51,6 +53,8 @@ export class Mannequin {
 
   get figure() { return this.parts.figure; }
   get standing() { return this.damage < this.kind.health; }
+  /** Lies on the floor, whole or in parts, and not on its way down. */
+  get isDown() { return !this.standing && (!!this.pieces || (this.fall?.seconds ?? 0) >= fallSeconds); }
   get staggering() { return this.staggerFor > 0; }
   get middle() { return new THREE.Vector3(this.place[0], this.floor + 1.1, this.place[1]); }
 
@@ -98,7 +102,28 @@ export class Mannequin {
     this.staggerFor = 0;
     this.bar.group.visible = false;
     for (const mesh of this.parts.joints) mesh.material = jointMaterials.asleep;
-    this.pieces = new BurstPieces(this.figure, this.limbs, away, grid);
+    this.pieces = new BurstPieces(this.figure, this.limbs, grid, this.headroom);
+    this.pieces.pushAll(() => burstPush(away));
+  }
+
+  /** The parts of one that lies whole come loose, and drop to the floor. */
+  private comeApart(grid: WalkingGrid): BurstPieces {
+    if (this.pieces) return this.pieces;
+    const { figure } = this;
+    const above = figure.position.y - this.floor;
+    this.pieces = new BurstPieces(figure, this.limbs, grid, this.headroom);
+    for (const part of this.limbs) part.position.y += above;
+    figure.position.y = this.floor;
+    return this.pieces;
+  }
+
+  /** Throws one part of a mannequin that is down. */
+  throwPart(part: THREE.Mesh, push: Push, grid: WalkingGrid) { this.comeApart(grid).push(part, push); }
+
+  /** Makes one part of a mannequin that is down disappear. */
+  shatterPart(part: THREE.Mesh, grid: WalkingGrid) {
+    this.comeApart(grid);
+    part.visible = false;
   }
 
   /** Blows off the boss it was part of. The figure is in the building again, wherever the boss held it. */
@@ -116,7 +141,8 @@ export class Mannequin {
       const [east, south] = grid.canStand(...at) ? at : grid.nearestPlace(at) ?? this.place;
       part.position.set(east - figure.position.x, part.position.y - figure.position.y, south - figure.position.z);
     }
-    this.pieces = new BurstPieces(figure, this.limbs, away, grid);
+    this.pieces = new BurstPieces(figure, this.limbs, grid, this.headroom);
+    this.pieces.pushAll(() => burstPush(away));
   }
 
   finishFalling() {
@@ -127,7 +153,12 @@ export class Mannequin {
   /** Brings the parts back together as the boss takes this one, from 0 to 1. */
   gather(share: number) {
     if (!this.pieces) return;
-    this.scattered ??= this.poses();
+    if (!this.scattered) {
+      this.scattered = this.poses();
+      this.growing = this.limbs.filter((part) => !part.visible);
+      for (const part of this.growing) part.visible = true;
+    }
+    for (const part of this.growing) part.scale.setScalar(Math.max(0.01, share));
     const { home, scattered } = this;
     this.limbs.forEach((part, i) => {
       part.position.lerpVectors(scattered[i].position, home[i].position, share);
@@ -135,7 +166,7 @@ export class Mannequin {
     });
   }
 
-  private get limbs() { return this.figure.children.filter((part) => part !== this.bar.group); }
+  get limbs() { return this.figure.children.filter((part): part is THREE.Mesh => part !== this.bar.group); }
   private poses(): Pose[] { return this.limbs.map((part) => ({ position: part.position.clone(), turned: part.quaternion.clone() })); }
 
   save(): SavedMannequin {

@@ -6,11 +6,12 @@ import { Elevator, isFacing } from './elevator';
 import { bossHealth, floorChallenges, kindsOnFloor } from './floor-challenges';
 import { GameSounds } from './game-sounds';
 import { loadHarbourPictures } from './harbour-view';
+import { strikeFallen } from './fallen-parts';
 import { announcementRecording, floorAnnouncement } from './floor-announcement';
 import { controlsHelp, GameScreen, type Message } from './game-screen';
 import { knowsTheControls, type Phase, type Practice, type Progress } from './instructions';
 import { Mannequin } from './mannequin';
-import { reachesCeiling } from './line-of-fire';
+import { hasClearLine, reachesCeiling } from './line-of-fire';
 import { mannequinKinds } from './mannequin-kinds';
 import { MannequinPursuit } from './mannequin-pursuit';
 import { PlayerWeapons } from './player-weapons';
@@ -200,7 +201,7 @@ export class MannequinGame {
     const open = this.grid.openPlaces().filter((at) => levelDistance(at, landing) > 9);
     this.mannequins[challenge] = kindsOnFloor(floorChallenges[challenge]).map((kind, i) => {
       const before = saved?.mannequins[challenge][i];
-      const m = new Mannequin(mannequinKinds[kind], before?.place ?? open[Math.floor(Math.random() * open.length)], floor.elevation, speed);
+      const m = new Mannequin(mannequinKinds[kind], before?.place ?? open[Math.floor(Math.random() * open.length)], floor.elevation, speed, floor.ceiling - floor.elevation);
       if (before) m.restore(before, this.grid);
       return m;
     });
@@ -323,7 +324,9 @@ export class MannequinGame {
     else this.sounds?.[name]();
   }
 
-  private strike({ caught, from, weapon, blast }: Hit<Mannequin | Boss>) {
+  private strike(hit: Hit<Mannequin | Boss>) {
+    const { caught, from, weapon, blast } = hit;
+    const downBefore = this.fallen;
     if (blast) this.sounds?.blast();
     caught.forEach((target, i) => {
       if (target instanceof Boss) this.hitBoss(target, weapon, from);
@@ -333,8 +336,22 @@ export class MannequinGame {
       this.sounds?.[target.standing ? 'ugh' : 'argh'](target.voice, i * 0.13);
     });
     if (caught.length && this.untilNextUgh <= 0) this.untilNextUgh = 0.35;
+    // A blast also throws the parts of those it has just killed.
+    this.disturbFallen(hit, blast ? this.fallen : downBefore);
     if (this.boss && !this.boss.standing && this.phase === 'bossFight') this.phase = 'bossFalling';
     this.checkFloorCleared();
+  }
+
+  /** Those on this floor that are down and that the boss has not taken. */
+  private get fallen() { return this.here.filter((m) => m.isDown && m.figure.parent === this.building); }
+
+  private disturbFallen(hit: Hit<Mannequin | Boss>, fallen: Mannequin[]) {
+    const built = { floor: this.built.floor, obstacles: this.elevator.shotObstacles };
+    const view = { eye: this.camera.position, ahead: this.ahead, floorElevation: built.floor.elevation, canReach: (from: THREE.Vector3, to: THREE.Vector3) => hasClearLine(built, from, to) };
+    const { thrown, shattered } = strikeFallen(hit, fallen, view, this.grid);
+    for (const { at, colour } of shattered) this.fire.shatter(at, colour);
+    if (thrown || shattered.length) this.sounds?.clatter();
+    if (thrown && hit.weapon.name === 'cleaver') this.sounds?.chop();
   }
 
   private hitBoss(boss: Boss, { damage }: Weapon, from: THREE.Vector3) {

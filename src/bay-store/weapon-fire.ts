@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { alongLine, hasClearLine, isSolid, touches, withinSwing, type Surroundings, type Target } from './line-of-fire';
 import { cannon, caughtInBlast, caughtInSweep, PlasmaBall, PlasmaBlast } from './plasma-cannon';
 import { buildRocket, rocket } from './rocket';
-import { explosion, shotStreak, type Effect } from './shot-effects';
+import { explosion, shotStreak, splinters, type Effect } from './shot-effects';
 import type { Weapon } from './weapons';
 
 /** Who holds the weapon and what is in front of it. */
 export interface Aim<T extends Target> { built: Surroundings; targets: T[]; eye: THREE.Vector3; ahead: THREE.Vector3 }
-export interface Hit<T> { caught: T[]; from: THREE.Vector3; weapon: Weapon; /** Whether it struck with a bang. */ blast: boolean }
+export interface Hit<T> { caught: T[]; from: THREE.Vector3; weapon: Weapon; /** Whether it struck with a bang. */ blast: boolean; /** The way of a bullet. */ line?: { direction: THREE.Vector3; end: THREE.Vector3 } }
 interface Projectile { mesh: THREE.Object3D; weapon: Weapon; radius: number; speed: number; direction: THREE.Vector3; flicker(): void }
 
 /** The shots, rockets, balls of plasma and blasts in the air on one floor. */
@@ -31,7 +31,7 @@ export class WeaponFire {
     const right = new THREE.Vector3().crossVectors(ahead, new THREE.Vector3(0, 1, 0)).normalize();
     const muzzle = eye.clone().addScaledVector(ahead, 0.8).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.17, 0));
     this.show(name === 'railGun' ? shotStreak(muzzle, end, 0x59c8ff, 0.045, 0.6) : shotStreak(muzzle, end, 0xffd27a, 0.012, 0.08));
-    return hit(struck);
+    return { ...hit(struck), line: { direction, end } };
   }
 
   private launch(weapon: Weapon, eye: THREE.Vector3, ahead: THREE.Vector3) {
@@ -91,6 +91,9 @@ export class WeaponFire {
 
   /** A bang that harms nobody. */
   explode(at: THREE.Vector3) { this.show(explosion(at, rocket.blastRadius)); }
+
+  /** A part of a mannequin that flies to bits. */
+  shatter(at: THREE.Vector3, colour: number) { this.show(splinters(at, colour)); }
 
   private show(effect: Effect) {
     this.effects.push(effect);
