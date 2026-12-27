@@ -49,10 +49,9 @@ describe('the tutorial', () => {
   });
 });
 
-it('gives out the six weapons in the order of the number keys, at least one on every floor', () => {
-  const found = weapons.map((w) => w.challenge);
-  expect(found).toEqual([...found].sort());
-  expect(new Set(found).size).toBe(floorChallenges.length);
+it('has a weapon to find on every floor, and the BFG only on the last', () => {
+  expect(new Set(weapons.map((w) => w.challenge)).size).toBe(floorChallenges.length);
+  expect(weaponNamed('bfg').challenge).toBe(floorChallenges.length - 1);
 });
 
 it('cuts only the shapes inside the hole out of the wall', () => {
