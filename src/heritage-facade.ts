@@ -59,7 +59,9 @@ function addWindowBay(batch: SolidBatch, line: WallLine, start: number, width: n
     wallBox(batch, m.terracotta, line, [along, along + post], [-0.4, 0], [sill, head]);
     along += post;
     const end = along + glazed * share;
-    wallBox(batch, m.frame, line, [along, end], [-0.3, -0.16], [sill, head]);
+    // Open in the middle, so that the sun shines in where the glass lets it.
+    for (const bar of [[sill, sill + 0.1], [head - 1.05, head - 0.9], [head - 0.1, head]] as [number, number][]) wallBox(batch, m.frame, line, [along, end], [-0.3, -0.16], bar, false);
+    for (const side of [along, end - 0.1]) wallBox(batch, m.frame, line, [side, side + 0.1], [-0.3, -0.16], [sill, head], false);
     wallBox(batch, m.windowGlass, line, [along + 0.1, end - 0.1], [-0.32, -0.13], [sill + 0.1, head - 1.05], false);
     wallBox(batch, m.windowGlass, line, [along + 0.1, end - 0.1], [-0.32, -0.13], [head - 0.9, head - 0.1], false);
     along = end;

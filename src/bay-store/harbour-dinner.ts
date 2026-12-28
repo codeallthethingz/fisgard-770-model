@@ -1,15 +1,16 @@
 import * as THREE from 'three';
 import { pier } from './harbour-land';
+import { shade } from './light/surface-shading';
 import { buildFigure } from './mannequin-figure';
 
 const paint = (color: number, roughness = 0.7) => new THREE.MeshStandardMaterial({ color, roughness });
-const cloth = paint(0xfdfbf5);
+const cloth = shade(paint(0xfdfbf5), { scatter: 0xffd9b0 });
 const wood = paint(0x4a2c1a);
 const china = paint(0xffffff, 0.2);
 const silver = new THREE.MeshStandardMaterial({ color: 0xd5dadf, metalness: 0.7, roughness: 0.25 });
 const jacket = paint(0x15171b);
 const wine = paint(0x6d0f22, 0.2);
-const wax = paint(0xf6eccd);
+const wax = shade(paint(0xf6eccd), { scatter: 0xffb070 });
 const flameMaterial = new THREE.MeshBasicMaterial({ color: 0xffc65a });
 const candlelight = 4;
 const table = new THREE.Vector3(-154, pier.deck, 60);
@@ -31,6 +32,7 @@ export class HarbourDinner {
     this.group.rotation.y = yaw;
     const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, parent: THREE.Object3D = this.group) => {
       const mesh = new THREE.Mesh(geometry, material);
+      mesh.castShadow = mesh.receiveShadow = material !== flameMaterial;
       mesh.position.set(x, y, z);
       parent.add(mesh);
       return mesh;

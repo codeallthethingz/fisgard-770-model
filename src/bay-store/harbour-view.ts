@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildSky, loadSky, skyColour, skyUniforms } from './light/sky';
 
 /** Metres above sea level, below the lowest corner of the streets. */
 export const waterLevel = 16.5;
@@ -6,9 +7,6 @@ export const waterLevel = 16.5;
 export const ring = { centre: new THREE.Vector2(-110, 45), radius: 260, height: 102 };
 /** Where the left edge of the ring picture is, in degrees clockwise from north. The Empress is then straight out from the hole. */
 export const pictureStartsAt = 232;
-/** Low over Wharf Street, so that it glitters on the water. */
-export const sunDirection = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(63), THREE.MathUtils.degToRad(180 - 212));
-
 const files = ['harbour-1.webp', 'harbour-2.webp', 'harbour-reflection.webp'];
 const textures = new Map<string, Promise<THREE.Texture>>();
 /** Loads a picture once; later calls get the same one. */
@@ -22,19 +20,8 @@ async function load(file: string) {
   texture.anisotropy = 8;
   return texture;
 }
-export const loadHarbourPictures = () => Promise.all(files.map(loadPicture));
+export const loadHarbourPictures = () => Promise.all([...files.map(loadPicture), loadSky()]);
 export const loadReflection = () => loadPicture(files[2]);
-
-/** The sky above the photographs. Up to their top it has the colour that they end in. */
-export const skyColour = /* glsl */ `
-  uniform vec3 sunDirection;
-  vec3 skyColour(vec3 direction) {
-    vec3 atPictures = vec3(0.162, 0.352, 0.610);
-    vec3 overhead = vec3(0.045, 0.150, 0.390);
-    vec3 colour = mix(atPictures, overhead, smoothstep(0.42, 1.0, direction.y));
-    float toSun = max(0.0, dot(direction, sunDirection));
-    return colour + vec3(1.0, 0.86, 0.62) * (0.30 * pow(toSun, 24.0) + 6.0 * smoothstep(0.99985, 0.99993, toSun));
-  }`;
 
 /** The photographs in a ring, open at the top. They fade out in the last metre above the water. */
 function buildRing(): { group: THREE.Group; materials: THREE.ShaderMaterial[] } {
@@ -43,22 +30,23 @@ function buildRing(): { group: THREE.Group; materials: THREE.ShaderMaterial[] } 
     const material = new THREE.ShaderMaterial({
       transparent: true,
       side: THREE.DoubleSide,
-      uniforms: { picture: { value: null }, sunDirection: { value: sunDirection } },
+      uniforms: { picture: { value: null }, ...skyUniforms },
       vertexShader: /* glsl */ `
         varying vec2 at;
         varying vec3 place;
         void main() { at = uv; place = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0); }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D picture;
-        uniform vec3 sunDirection;
+        ${skyColour}
         varying vec2 at;
         varying vec3 place;
         void main() {
           vec3 colour = texture2D(picture, at).rgb;
-          float toSun = max(0.0, dot(normalize(place - cameraPosition), sunDirection));
-          // The glow of the sun falls on the sky of the photographs too, and hardly on what stands before it.
-          float isSky = smoothstep(0.02, 0.2, colour.b - colour.r) * smoothstep(0.12, 0.3, at.y);
-          colour += vec3(1.0, 0.86, 0.62) * 0.30 * pow(toSun, 24.0) * isSky;
+          // Where the photograph shows its own sky, the evening sky takes its place.
+          float isSky = smoothstep(0.04, 0.2, colour.b - colour.r) * smoothstep(0.12, 0.26, at.y);
+          isSky = max(isSky, smoothstep(0.75, 0.95, at.y));
+          vec3 warm = colour * vec3(1.18, 0.98, 0.80);
+          colour = mix(warm, skyColour(normalize(place - cameraPosition), 0.0), isSky);
           gl_FragColor = vec4(colour, smoothstep(0.0, 0.012, at.y));
           #include <colorspace_fragment>
         }`,
@@ -86,32 +74,11 @@ function buildRing(): { group: THREE.Group; materials: THREE.ShaderMaterial[] } 
   return { group, materials };
 }
 
-function buildSky() {
-  const material = new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    uniforms: { sunDirection: { value: sunDirection } },
-    vertexShader: /* glsl */ `
-      varying vec3 direction;
-      void main() { direction = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-    fragmentShader: /* glsl */ `
-      varying vec3 direction;
-      ${skyColour}
-      void main() { gl_FragColor = vec4(skyColour(normalize(direction)), 1.0); 
-        #include <colorspace_fragment>
-      }`,
-  });
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(800, 48, 24), material);
-  sky.position.set(ring.centre.x, waterLevel, ring.centre.y);
-  sky.renderOrder = -1;
-  return sky;
-}
-
 /** Waves in several sizes. Each point mirrors the photographs, the sky, the sun and the store. */
 function buildWater() {
   const material = new THREE.ShaderMaterial({
     uniforms: {
-      seconds: { value: 0 }, reflection: { value: null }, sunDirection: { value: sunDirection },
+      seconds: { value: 0 }, reflection: { value: null }, ...skyUniforms,
       centre: { value: ring.centre }, startsAt: { value: THREE.MathUtils.degToRad(pictureStartsAt) }, origin: { value: new THREE.Vector3() },
     },
     vertexShader: /* glsl */ `
@@ -156,7 +123,7 @@ function buildWater() {
         vec3 colour = vec3(0.0);
         for (int i = 0; i < 7; i++) {
           float at = height + (float(i) - 2.0) * smear;
-          colour += mix(textureLod(reflection, vec2(turn, clamp(at, 0.06, 0.99)), blur).rgb, skyColour(along), smoothstep(0.85, 1.0, at)) / 7.0;
+          colour += mix(textureLod(reflection, vec2(turn, clamp(at, 0.06, 0.99)), blur).rgb, skyColour(along, 3.0), smoothstep(0.85, 1.0, at)) / 7.0;
         }
         // The Bay itself: a box in the colour of its terracotta, with its rows of windows.
         vec3 low = vec3(0.0, 0.0, 0.0), high = vec3(58.7, 27.0, 74.1);
@@ -207,9 +174,11 @@ export class HarbourView {
   private water = buildWater();
 
   constructor() {
-    this.group.add(buildSky(), this.pictures.group, this.water.water);
+    const sky = buildSky(800);
+    sky.position.set(ring.centre.x, waterLevel, ring.centre.y);
+    this.group.add(sky, this.pictures.group, this.water.water);
     // The shaders work in world coordinates, and the building does not stand at their origin.
-    const { sunDirection: _, ...own } = this.water.material.uniforms;
+    const own = this.water.material.uniforms;
     this.water.water.onBeforeRender = () => {
       this.group.getWorldPosition(own.origin.value);
       own.origin.value.y = 0;

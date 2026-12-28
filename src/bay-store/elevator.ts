@@ -1,52 +1,29 @@
 import * as THREE from 'three';
 import { rectangle, type Point, type Rectangle } from '../building-dimensions';
-import { elevatorCabin, elevatorShaft, outerCabins } from './departments';
+import { elevatorCabin, elevatorShaft, outerCabins, storeFloors } from './departments';
+import { doorSetback, elevatorDoorWidth } from './elevator-fittings';
+import { cabinPlate, FloorIndicator, hallPlate } from './elevator-signals';
 import type { Obstacle } from './line-of-fire';
-import { elevatorDoorWidth, type BuiltFloor } from './store-floors';
+import type { BuiltFloor } from './store-floors';
 import { WalkingGrid } from './walking-grid';
 
 const doorSeconds = 1.1;
-const closedDoors = ({ west, north, south }: Rectangle): Obstacle => ({ ...rectangle(west - 0.12, north, west, south), isWall: true });
+const closedDoors = ({ west, north, south }: Rectangle): Obstacle => ({ ...rectangle(west + doorSetback - 0.03, north, west + doorSetback + 0.03, south), isWall: true });
 const middleDoors = closedDoors(elevatorCabin);
 const outerDoors = outerCabins.map(closedDoors);
 const cabins = [outerCabins[0], elevatorCabin, outerCabins[1]];
-const lit = new THREE.MeshBasicMaterial({ color: 0x46ff5e });
-const unlit = new THREE.MeshBasicMaterial({ color: 0x9c3a30 });
-const plate = new THREE.MeshStandardMaterial({ color: 0x767f86, roughness: 0.4 });
-const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
-
 /** Whether someone stands close to a thing and faces it. Looking up or down does not matter. */
 export function isFacing(eye: THREE.Vector3, ahead: THREE.Vector3, thing: THREE.Vector3): boolean {
   const toward = thing.clone().sub(eye).setY(0);
   return toward.length() < 2.6 && toward.angleTo(ahead.clone().setY(0)) < 0.5;
 }
 
-function buildButton(text: string): { group: THREE.Group; knob: THREE.Mesh } {
-  const group = new THREE.Group();
-  const canvas = Object.assign(document.createElement('canvas'), { width: 256, height: 96 });
-  const context = canvas.getContext('2d')!;
-  context.fillStyle = '#10151a';
-  context.fillRect(0, 0, 256, 96);
-  context.fillStyle = '#ffffff';
-  context.font = '700 58px system-ui, sans-serif';
-  context.textAlign = 'center';
-  context.textBaseline = 'middle';
-  context.fillText(text, 128, 52);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.12), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(canvas) }));
-  sign.position.set(0, 0.16, 0.03);
-  const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.05, 24).rotateX(Math.PI / 2), unlit);
-  knob.position.set(0, -0.04, 0.04);
-  group.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.5, 0.04), plate), sign, knob);
-  // Faces west, toward the shop.
-  group.rotation.y = -Math.PI / 2;
-  return { group, knob };
-}
-
 /** The middle elevator: doors that slide, a button outside to call it, and one inside to go up. The outer two only let mannequins out. */
 export class Elevator {
   readonly group = new THREE.Group();
-  private hall = buildButton('CALL');
-  private up = buildButton('▲ UP');
+  private hall = hallPlate();
+  private up = cabinPlate();
+  private indicators = cabins.map(() => new FloorIndicator());
   private open = 0;
   private wanted = 0;
   private outerOpen = 0;
@@ -61,17 +38,21 @@ export class Elevator {
   private cabinGrid = new WalkingGrid(elevatorCabin, [], 0.35);
 
   constructor() {
-    const light = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.03, 0.9), lamp);
-    light.position.set(47.7, 2.28, 37);
-    this.hall.group.position.set(elevatorShaft.west - 0.03, 1.4, 39.7);
-    this.up.group.position.set(elevatorCabin.east - 0.03, 1.45, 37);
-    this.group.add(light, this.hall.group, this.up.group);
+    this.hall.group.position.set(elevatorShaft.west - 0.036, 1.3, 39.25);
+    this.up.group.position.set(elevatorCabin.east - 0.032, 1.5, 37);
+    // Both face west, toward the shop.
+    for (const { group } of [this.hall, this.up]) group.rotation.y = -Math.PI / 2;
+    this.indicators.forEach(({ group }, i) => group.position.set(elevatorShaft.west - 0.045, 2.45, (cabins[i].north + cabins[i].south) / 2));
+    this.group.add(this.hall.group, this.up.group, ...this.indicators.map(({ group }) => group));
   }
 
   goTo(built: BuiltFloor) {
     this.restoreDoors();
     this.built = built;
     this.group.position.y = built.floor.elevation;
+    this.hall.dress(built.year);
+    this.up.dress(built.year);
+    for (const indicator of this.indicators) indicator.dress(built.year, built.elevatorHeight - 2.45);
     const { west, north, east, south } = elevatorShaft;
     const between = [north, ...cabins.flatMap((cabin) => [cabin.north, cabin.south]), south];
     const aroundCabins = [0, 2, 4, 6].map((i) => rectangle(west, between[i], elevatorCabin.east, between[i + 1]));
@@ -103,7 +84,8 @@ export class Elevator {
   get isClosed() { return this.open === 0; }
 
   light(canBeCalled: boolean) {
-    this.hall.knob.material = this.up.knob.material = canBeCalled ? lit : unlit;
+    this.hall.light(canBeCalled ? 0 : null);
+    this.up.light(canBeCalled && this.built ? storeFloors.indexOf(this.built.floor) + 1 : null);
   }
 
   update(seconds: number) {
@@ -112,11 +94,22 @@ export class Elevator {
     this.open = slide(this.open, this.wanted);
     this.outerOpen = slide(this.outerOpen, this.outerWanted);
     this.slideDoors();
+    this.showFloors(seconds);
+  }
+
+  /** The elevators wait on other floors until they are wanted here. */
+  private showFloors(seconds: number) {
+    if (!this.built) return;
+    const here = storeFloors.indexOf(this.built.floor);
+    this.indicators.forEach((indicator, i) => {
+      const comes = i === 1 ? this.wanted || this.open : this.outerWanted || this.outerOpen;
+      indicator.show(comes ? here : [0, here ? here - 1 : 1, storeFloors.length - 2][i], seconds);
+    });
   }
 
   private slideDoors() {
     if (!this.built) return;
-    const place = (doors: THREE.Object3D[], { north, south }: Rectangle, open: number) => doors.forEach((door, i) => { door.position.z = (north + south) / 2 + (i ? 1 : -1) * (elevatorDoorWidth / 2 + open * 1.08); });
+    const place = (doors: THREE.Object3D[], { north, south }: Rectangle, open: number) => doors.forEach((door, i) => { door.position.z = (north + south) / 2 + (i ? 1 : -1) * (elevatorDoorWidth / 2 + open * 1.09); });
     place(this.built.elevatorDoors, elevatorCabin, this.open);
     this.built.outerElevatorDoors.forEach((doors, i) => place(doors, outerCabins[i], this.outerOpen));
   }

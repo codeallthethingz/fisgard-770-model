@@ -1,8 +1,9 @@
 import * as THREE from 'three';
+import { shade } from './light/surface-shading';
 import { mannequinKinds, type MannequinKind } from './mannequin-kinds';
 import { buildMachete } from './weapon-models';
 
-const shellMaterial = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.25 });
+const shellMaterial = (color: number) => shade(new THREE.MeshStandardMaterial({ color, roughness: 0.32 }), { scatter: new THREE.Color(color).lerp(new THREE.Color(0xff6a3c), 0.45) });
 const shells = new Map(Object.values(mannequinKinds).map(({ colour }) => [colour, shellMaterial(colour)]));
 export const jointMaterials = {
   asleep: new THREE.MeshStandardMaterial({ color: 0x8a5a33, roughness: 0.5 }),
@@ -23,6 +24,7 @@ export function buildFigure({ colour, hasMachete }: MannequinKind = mannequinKin
   const shell = shells.get(colour)!;
   const add = (shape: THREE.BufferGeometry, x: number, y: number, material: THREE.Material = shell) => {
     const mesh = new THREE.Mesh(shape, material);
+    mesh.castShadow = mesh.receiveShadow = true;
     mesh.position.set(x, y, 0);
     figure.add(mesh);
     return mesh;

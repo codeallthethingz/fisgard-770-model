@@ -22,8 +22,11 @@ import { rocket } from './rocket';
 import { dustColours, stopsBullets } from './goods/goods-nature';
 import type { FloorDisplays } from './goods/floor-displays';
 import type { StoreDisplays } from './goods/store-displays';
+import { DustMotes } from './light/dust-motes';
+import { GameLight, type StageLights } from './light/game-light';
+import { GamePicture } from './light/game-picture';
 import { Particles } from './light/particles';
-import { shadeAll } from './light/surface-shading';
+import { shadeAll, surroundings } from './light/surface-shading';
 import { ShotMarks } from './shot-marks';
 import { guestSeat } from './harbour-dinner';
 import { WeaponFire, type Hit } from './weapon-fire';
@@ -63,7 +66,6 @@ export class MannequinGame {
   isOpen = false;
   private camera = new THREE.PerspectiveCamera(tallView, 1, 0.05, 1200);
   private weapons = new PlayerWeapons();
-  private lights = new THREE.Group();
   private input: PlayerInput;
   private screen: GameScreen;
   private sounds: GameSounds | null = null;
@@ -71,6 +73,14 @@ export class MannequinGame {
   private pickups: WeaponPickups;
   private marks: ShotMarks;
   private particles = new Particles();
+  private motes = new DustMotes();
+  private light: GameLight;
+  private picture: GamePicture;
+  /** The share of full speed that the player moves at, which blurs the picture. */
+  private running = 0;
+  private renderer: THREE.WebGLRenderer;
+  private scene: THREE.Scene;
+  private building: THREE.Group;
   private displays!: StoreDisplays;
   /** Until the player presses Start, which announces the main floor. */
   private isNewGame = false;
@@ -102,10 +112,13 @@ export class MannequinGame {
   private untilHurtAgain = 0;
   private untilNextUgh = 0;
 
-  constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private building: THREE.Group, private onClose: () => void) {
+  constructor(stage: StageLights, private onClose: () => void) {
+    const { renderer, scene, building } = stage;
+    [this.renderer, this.scene, this.building] = [renderer, scene, building];
+    this.light = new GameLight(stage);
+    this.picture = new GamePicture(renderer, this.light, surroundings);
     this.camera.add(this.weapons.group);
     this.camera.rotation.order = 'YXZ';
-    this.lights.add(new THREE.HemisphereLight(0xfff1d6, 0x8a7a66, 0.6));
     this.fire = new WeaponFire(building);
     this.pickups = new WeaponPickups(building);
     this.marks = new ShotMarks(building);
@@ -127,7 +140,8 @@ export class MannequinGame {
     this.year = year;
     this.sounds ??= new GameSounds();
     this.isOpen = true;
-    this.building.add(this.camera, this.lights, this.elevator.group, this.particles.group);
+    this.building.add(this.camera, this.elevator.group, this.particles.group, this.motes.points);
+    this.light.enter();
     mistWindows(floors, true);
     shadeAll(floors.flatMap(({ group, ceiling }) => [group, ceiling]));
     this.screen.open(true);
@@ -177,15 +191,18 @@ export class MannequinGame {
   resize() {
     if (!this.isOpen) return;
     const { clientWidth, clientHeight } = this.renderer.domElement.parentElement!;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, usesTouch ? 1.5 : 2));
     this.renderer.setSize(clientWidth, clientHeight);
     this.camera.aspect = clientWidth / clientHeight;
     const { degToRad, radToDeg } = THREE.MathUtils;
     this.camera.fov = Math.max(tallView, radToDeg(2 * Math.atan(Math.tan(degToRad(narrowestView / 2)) / this.camera.aspect)));
     this.camera.updateProjectionMatrix();
+    this.picture.resize();
   }
 
   update(seconds: number) {
     if (!this.paused) {
+      this.light.update(seconds);
       if (this.phase === 'zipLine') this.slide(seconds);
       else if (this.phase === 'dinner') this.dine(seconds);
       else {
@@ -202,7 +219,17 @@ export class MannequinGame {
       if (!this.paused) this.showStatus();
       if (!this.paused && this.dinner !== 'over' && (this.untilSaved -= seconds) <= 0) this.save();
     }
-    this.renderer.render(this.scene, this.camera);
+    this.lightScene(seconds);
+    this.picture.draw(this.scene, this.camera, seconds, this.running);
+  }
+
+  private lightScene(seconds: number) {
+    const { light, place, challenge, phase } = this;
+    if (phase === 'zipLine' || phase === 'dinner') light.lightOutdoors(this.camera.position);
+    // The main floor's ceiling is also that of the mezzanine.
+    else light.lightFloor(this.built.floor, this.floors[floorChallenges[challenge].floor === 2 ? 1 : floorChallenges[challenge].floor].floor.ceiling, place, this.ahead);
+    this.motes.points.visible = !light.isOutdoors;
+    this.motes.update(seconds, this.renderer.domElement.height, light.sun);
   }
 
   private get built() { return this.floors[floorChallenges[this.challenge].floor]; }
@@ -286,7 +313,11 @@ export class MannequinGame {
   }
 
   private movePlayer(seconds: number) {
-    this.practice.metresWalked += this.body.move(seconds, this.input, this.elevator.gridFor(this.place));
+    const walked = this.body.move(seconds, this.input, this.elevator.gridFor(this.place));
+    this.practice.metresWalked += walked;
+    // Walking blurs nothing; above that, more with every step faster.
+    const share = seconds ? THREE.MathUtils.clamp((walked / seconds - 4.8) / 2.7, 0, 1) : 0;
+    this.running += (share - this.running) * Math.min(1, seconds * 7);
     this.practice.radiansTurned += Math.abs(this.input.yaw - this.camera.rotation.y);
     const shake = this.phase === 'riding' ? 0.008 * Math.sin(this.rideSeconds * 47) : 0;
     this.camera.position.set(this.place[0], this.built.floor.elevation + eyeHeight + this.body.height + shake, this.place[1]);
@@ -376,6 +407,13 @@ export class MannequinGame {
       // A bullet that strikes a mannequin stays in it, but the rail gun goes on into the wall.
       if (hit?.line && ((!hit.caught.length && !hit.goods.some(({ item }) => stopsBullets(item))) || fired.name === 'railGun')) this.leaveHole(hit.from, hit.line.direction, holeWidths[fired.name]!);
       this.soundOf(fired, hit);
+      if (fired.name !== 'cleaver') {
+        const right = new THREE.Vector3().crossVectors(this.ahead, this.camera.up).normalize();
+        const muzzle = this.camera.position.clone().addScaledVector(this.ahead, 0.95).addScaledVector(right, 0.2).add(new THREE.Vector3(0, -0.17, 0));
+        const colour = fired.name === 'railGun' ? 0x8ad8ff : fired.name === 'bfg' ? 0x6aff8a : 0xffc070;
+        this.particles.muzzle(muzzle, this.ahead, colour);
+        this.light.spark(muzzle, colour);
+      }
       if (hit) this.strike(hit);
     }
     // What the shot has just killed no longer stops a rocket.
@@ -412,7 +450,10 @@ export class MannequinGame {
     const { caught, from, weapon, blast } = hit;
     const downBefore = this.fallen;
     if (blast) this.sounds?.blast();
-    if (blast) this.particles.explosion(from, weapon.name === 'bfg');
+    if (blast) {
+      this.particles.explosion(from, weapon.name === 'bfg');
+      this.light.explode(from, weapon.name === 'bfg' ? 0x5aff7a : 0xffa050);
+    }
     if (weapon.name === 'rocketLauncher') this.marks.scorch(from);
     this.strikeGoods(hit);
     caught.forEach((target, i) => {
@@ -807,12 +848,14 @@ export class MannequinGame {
   private close() {
     this.paused = true;
     this.clearThings();
+    this.light.leave();
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     mistWindows(this.floors, false);
     this.floors = [];
     this.isOpen = false;
     this.sounds?.close();
     this.sounds = null;
-    this.building.remove(this.camera, this.lights, this.elevator.group, this.particles.group);
+    this.building.remove(this.camera, this.elevator.group, this.particles.group, this.motes.points);
     this.input.release();
     this.screen.open(false);
     rememberOpen(false);

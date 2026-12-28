@@ -3,6 +3,7 @@ import { floorElevation, outline, rectangle, type Rectangle } from '../building-
 import { addHeritageFronts } from '../heritage-facade';
 import { materials } from '../materials';
 import { SolidBatch } from '../solid-batch';
+import { buildElevatorDoors, buildElevatorFronts } from './elevator-fittings';
 import { departmentAreas, elevatorCabin, elevatorShaft, outerCabins, storeFloors, type StoreFloor, type StoreYear } from './departments';
 import { FixtureSet, placeFixtures, storeMaterials } from './fixtures';
 import { seededRandom, type DisplayPlan } from './goods/display-plan';
@@ -19,6 +20,9 @@ export interface BuiltFloor {
   obstacles: Rectangle[];
   /** The counters, racks and tables, with the goods on them. */
   displays: DisplayPlan[];
+  year: StoreYear;
+  /** Metres from the floor to the ceiling over the elevators. */
+  elevatorHeight: number;
   /** The two halves of the middle elevator's door, north then south. */
   elevatorDoors: THREE.Mesh[];
   /** The doors of the two outer elevators, in pairs like those of the middle one. */
@@ -89,9 +93,7 @@ export function layOutFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatc
     shell.column(storeMaterials.cream, [(c.west + c.east) / 2, (c.north + c.south) / 2], columnRadius, elevation, ceiling);
     set.obstacle(c);
   }
-  // The main floor's elevators end under the mezzanine, which has its own.
-  const above = storeFloors.find((other) => other.elevation > elevation && other.elevation < ceiling);
-  addElevators(set, (above ? above.elevation - 0.3 : ceiling) - elevation);
+  addElevators(set, heightOfElevators(floor));
   const random = seededRandom(year * 10 + storeFloors.indexOf(floor));
   for (const department of floor.departments[year]) for (const index of department.areas) placeFixtures(set, department, departmentAreas[index], standingHere, year, random);
   if (extent.west > 1) {
@@ -120,20 +122,19 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
     lid.shape(lamp, new THREE.SphereGeometry(0.2, 12, 8), east, ceiling - 0.3, south);
   }
   const group = shell.build();
-  const [elevatorDoors, ...outerElevatorDoors] = [elevatorCabin, ...outerCabins].map(({ north, south }) => [-1, 1].map((side) => {
-    const door = new THREE.Mesh(elevatorDoor, storeMaterials.steel);
-    door.position.set(elevatorShaft.west - 0.035, elevation + doorHeight / 2, (north + south) / 2 + (side * elevatorDoorWidth) / 2);
-    group.add(door);
-    return door;
-  }));
-  return { floor, elevatorDoors, outerElevatorDoors, group, ceiling: lid.build(), hangingSigns, nameLabels, obstacles, displays };
+  const elevatorHeight = heightOfElevators(floor);
+  group.add(...buildElevatorFronts(year, elevation, elevatorHeight));
+  const [elevatorDoors, ...outerElevatorDoors] = [elevatorCabin, ...outerCabins].map((cabin) => buildElevatorDoors(year, elevation, cabin));
+  group.add(...elevatorDoors, ...outerElevatorDoors.flat());
+  return { floor, year, elevatorHeight, elevatorDoors, outerElevatorDoors, group, ceiling: lid.build(), hangingSigns, nameLabels, obstacles, displays };
 }
 const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
 
-/** Each half reaches past the edge of the doorway, which is 2.2 m wide and 2.3 m high, so that nothing shows round a shut door. */
-export const elevatorDoorWidth = 1.2;
-const doorHeight = 2.4;
-const elevatorDoor = new THREE.BoxGeometry(0.06, doorHeight, elevatorDoorWidth);
+/** The main floor's elevators end under the mezzanine, which has its own. */
+function heightOfElevators({ elevation, ceiling }: StoreFloor) {
+  const above = storeFloors.find((other) => other.elevation > elevation && other.elevation < ceiling);
+  return (above ? above.elevation - 0.3 : ceiling) - elevation;
+}
 
 function addElevators(set: FixtureSet, height: number) {
   // The shaft is solid but for the three cabins.
@@ -142,7 +143,7 @@ function addElevators(set: FixtureSet, height: number) {
   const between = [north, ...cabins.flatMap((cabin) => [cabin.north, cabin.south]), south];
   for (let i = 0; i < between.length; i += 2) set.box(storeMaterials.wall, rectangle(west, between[i], elevatorCabin.east, between[i + 1]), 0, height);
   set.box(storeMaterials.wall, rectangle(elevatorCabin.east, north, east, south), 0, height);
-  for (const cabin of cabins) set.box(storeMaterials.wall, cabin, 2.3, height);
+  if (height > 2.3) for (const cabin of cabins) set.box(storeMaterials.wall, cabin, 2.3, height);
   set.obstacle(elevatorShaft);
 }
 

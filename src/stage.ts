@@ -12,7 +12,8 @@ export function createStage(container: HTMLElement, panels: { left: number; righ
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0xe6ebef);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xb8b0a0, 1.7));
+  const daylight = new THREE.HemisphereLight(0xffffff, 0xb8b0a0, 1.7);
+  scene.add(daylight);
   const sun = new THREE.DirectionalLight(0xfff4e0, 2.4);
   sun.position.set(-55, 85, 60);
   sun.castShadow = true;
@@ -56,7 +57,7 @@ export function createStage(container: HTMLElement, panels: { left: number; righ
       camera.position.fromArray(values).sub(controls.target).multiplyScalar(standBack()).add(controls.target);
       flight = null;
     },
-    renderer, scene, camera, controls, building, sun,
+    renderer, scene, camera, controls, building, sun, daylight,
     flyTo(wanted: THREE.Vector3, target: THREE.Vector3, atOnce = false) {
       // The controls hold the camera within this distance, so a flight further out would never arrive.
       const position = wanted.clone().sub(target).clampLength(0, controls.maxDistance).add(target);

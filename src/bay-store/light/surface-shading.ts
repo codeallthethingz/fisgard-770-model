@@ -96,7 +96,7 @@ const fragmentParts = ({ flooring, mottled, scatter }: Shading) => ({
       diffuseColor.rgb *= mix( 0.05, 1.0, smoothstep( 0.35, 1.0, far + ragged ) );
     }`,
   '#include <roughnessmap_fragment>': /* glsl */ `#include <roughnessmap_fragment>
-    ${flooring ? 'roughnessFactor = clamp( 0.62 - 0.9 * boards.g, 0.2, 0.6 );' : ''}`,
+    ${flooring ? 'roughnessFactor = clamp( 0.72 - 0.9 * boards.g, 0.32, 0.65 );' : ''}`,
   '#include <shadowmap_pars_fragment>': /* glsl */ `#include <shadowmap_pars_fragment>
     #ifndef USE_SHADOWMAP
       float lightLeft = 1.0, lightLeftFromLast = 1.0, metresThrough = 0.0;
@@ -115,7 +115,7 @@ const fragmentParts = ({ flooring, mottled, scatter }: Shading) => ({
         float square = dot( toLamp, toLamp );
         pools += ( ${scatter === undefined ? 'max( 0.0,' : '0.25 + 0.75 * max( - 0.3,'} dot( worldNormal, toLamp ) * inversesqrt( square ) ) ) / ( 1.0 + 0.28 * square );
       }
-      reflectedLight.directDiffuse += vec3( 1.0, 0.80, 0.56 ) * lampStrength * pools * mix( 0.3, 1.0, lightLeftFromLast ) * diffuseColor.rgb;
+      reflectedLight.directDiffuse += vec3( 1.0, 0.88, 0.70 ) * lampStrength * pools * mix( 0.3, 1.0, lightLeftFromLast ) * diffuseColor.rgb;
     }`,
 });
 

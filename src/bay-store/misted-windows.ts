@@ -48,10 +48,17 @@ const mistedGlass = new THREE.ShaderMaterial({
     }`,
 });
 
-/** Puts mist on the store's windows for the game, or takes it off again. */
+/** Puts mist on the store's windows for the game and hides the drawn edges, or puts all back. */
 export function mistWindows(floors: BuiltFloor[], misted: boolean) {
   const [from, to] = misted ? [materials.windowGlass, mistedGlass] : [mistedGlass, materials.windowGlass];
-  for (const { group } of floors) for (const part of group.children) if (part instanceof THREE.Mesh && part.material === from) part.material = to;
+  for (const { group } of floors) for (const part of group.children) {
+    // The drawn edges belong to the model that is looked at from outside.
+    if (part instanceof THREE.LineSegments) part.visible = !misted;
+    if (!(part instanceof THREE.Mesh) || part.material !== from) continue;
+    part.material = to;
+    // The sun shines through them.
+    part.castShadow = !misted;
+  }
   if (misted) void loadReflection().then((reflection) => {
     mistedGlass.uniforms.picture.value = reflection;
     mistedGlass.uniforms.hasPicture.value = 1;

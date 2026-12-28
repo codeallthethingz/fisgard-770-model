@@ -4,6 +4,7 @@ import { phoneSized } from '../screen-kind';
 import { createStage } from '../stage';
 import { buildStreets } from '../streets';
 import { storeFloors, type StoreYear } from './departments';
+import { dressRooms } from './light/room-materials';
 import { installSoftShadows, setShadowSize } from './light/soft-shadows';
 import { MannequinGame, startingPoints, type StartingPoint } from './mannequin-game';
 import type { GoodsModels } from './goods/goods-models';
@@ -21,9 +22,10 @@ const element = <T extends HTMLElement>(id: string) => document.getElementById(i
 export function createStoreView(address: URLSearchParams, goods: GoodsModels) {
   const stage = createStage(element('store-view'), { left: 220, right: 320 });
   installSoftShadows();
+  dressRooms();
   stage.renderer.shadowMap.type = THREE.BasicShadowMap;
   setShadowSize(stage.sun, 65, 230, 0.03);
-  const { building, camera, renderer, scene } = stage;
+  const { building, camera } = stage;
   const streets = buildStreets();
   building.add(streets);
   let year: StoreYear = address.get('year') === '1977' ? 1977 : 1921;
@@ -37,7 +39,7 @@ export function createStoreView(address: URLSearchParams, goods: GoodsModels) {
   const foldTexts = () => { for (const id of ['store-directory', 'store-photo-note']) element<HTMLDetailsElement>(id).open = !phoneSized.matches; };
   foldTexts();
   phoneSized.addEventListener('change', foldTexts);
-  const game = new MannequinGame(renderer, scene, building, () => {
+  const game = new MannequinGame(stage, () => {
     stage.controls.enabled = true;
     stage.resize();
     showParts();
