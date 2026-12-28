@@ -4,6 +4,7 @@ import { usesTouch } from '../screen-kind';
 import { Boss, mannequinsInBoss } from './boss';
 import { BossEnding } from './boss-ending';
 import { Elevator, isFacing } from './elevator';
+import { SlowMotion } from './slow-motion';
 import { bossHealth, floorChallenges, kindsOnFloor, macheteMannequins } from './floor-challenges';
 import { GameSounds } from './game-sounds';
 import { loadHarbourPictures } from './harbour-view';
@@ -58,7 +59,7 @@ const servedAfter = 4.5;
 const levelDistance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** The parts of the game that a link can open, and what the first message calls them. */
-export const startingPoints = { 'final-level': 'The final level', machetes: 'The machetes', boss: 'The boss', harbour: 'The harbour' };
+export const startingPoints = { 'final-level': 'The final level', boss: 'The boss and the machetes', harbour: 'The harbour' };
 export type StartingPoint = keyof typeof startingPoints;
 
 /** After closing time the shop's mannequins come alive. Fight up from the main floor, kill the boss, and slide down to dinner. */
@@ -111,6 +112,9 @@ export class MannequinGame {
   private untilNextWakes = 0;
   private untilHurtAgain = 0;
   private untilNextUgh = 0;
+  /** Those that still run out of the elevators. */
+  private arriving = new Set<Mannequin>();
+  private slowMotion = new SlowMotion();
 
   constructor(stage: StageLights, private onClose: () => void) {
     const { renderer, scene, building } = stage;
@@ -182,8 +186,7 @@ export class MannequinGame {
     this.input.pitch = 0;
     if (startAt === 'final-level') return;
     for (const m of this.here) m.burst(new THREE.Vector3(), this.grid);
-    if (startAt === 'machetes') return this.checkFloorCleared();
-    if (startAt === 'boss') return this.assembleBoss();
+    if (startAt === 'boss') return this.checkFloorCleared();
     this.body.goTo(this.built, [5, holeCentre.south]);
     this.openWall(this.buildBoss(this.bossPlace(), bossHealth));
   }
@@ -200,9 +203,11 @@ export class MannequinGame {
     this.picture.resize();
   }
 
-  update(seconds: number) {
+  update(playerSeconds: number) {
+    const seconds = this.paused ? playerSeconds : this.slowMotion.secondsInStore(playerSeconds);
     if (!this.paused) {
-      this.light.update(seconds);
+      // The flash fades in the player's own time, or it would hide a blast in slow motion.
+      this.light.update(playerSeconds);
       if (this.phase === 'zipLine') this.slide(seconds);
       else if (this.phase === 'dinner') this.dine(seconds);
       else {
@@ -220,7 +225,7 @@ export class MannequinGame {
       if (!this.paused && this.dinner !== 'over' && (this.untilSaved -= seconds) <= 0) this.save();
     }
     this.lightScene(seconds);
-    this.picture.draw(this.scene, this.camera, seconds, this.running);
+    this.picture.draw(this.scene, this.camera, playerSeconds, this.running);
   }
 
   private lightScene(seconds: number) {
@@ -381,7 +386,7 @@ export class MannequinGame {
         this.announceFloor();
       }
     } else if (this.phase === 'fighting' && levelDistance(this.place, [46.5, 37]) > 2.5 && this.elevator.isOpen) this.elevator.setDoors(false);
-    else if (this.boss && this.elevator.allOpen && !this.elevator.contains(this.place)) this.elevator.setAllDoors(false);
+    else if (this.boss && this.elevator.allOpen && !this.elevator.contains(this.place) && !this.standing.some((m) => this.elevator.wayOut(m.place))) this.elevator.setAllDoors(false);
   }
 
   private countChange(changed: boolean) { if (changed) this.practice.weaponChanges++; }
@@ -449,8 +454,11 @@ export class MannequinGame {
   private strike(hit: Hit<Mannequin | Boss>) {
     const { caught, from, weapon, blast } = hit;
     const downBefore = this.fallen;
-    if (blast) this.sounds?.blast();
     if (blast) {
+      if (weapon.name === 'bfg') {
+        this.slowMotion.start();
+        this.sounds?.slowBlast();
+      } else this.sounds?.blast();
       this.particles.explosion(from, weapon.name === 'bfg');
       this.light.explode(from, weapon.name === 'bfg' ? 0x5aff7a : 0xffa050);
     }
@@ -468,7 +476,11 @@ export class MannequinGame {
     if (caught.length && this.untilNextUgh <= 0) this.untilNextUgh = 0.35;
     // A blast also throws the parts of those it has just killed.
     this.disturbFallen(hit, blast ? this.fallen : downBefore);
-    if (this.boss && !this.boss.standing && this.phase === 'bossFight') this.phase = 'bossFalling';
+    if (this.boss && !this.boss.standing && this.phase === 'bossFight') {
+      this.phase = 'bossFalling';
+      // Those that are left go down with the boss.
+      for (const m of this.standing) m.burst(m.middle.sub(this.boss.middle).setY(0).normalize(), this.grid);
+    }
     this.checkFloorCleared();
   }
 
@@ -532,20 +544,18 @@ export class MannequinGame {
   /** A floor is done when every mannequin is down and its weapons are collected. */
   private checkFloorCleared() {
     if (this.standing.length || this.pickups.next) return;
-    if (this.phase === 'macheteWave') return this.assembleBoss();
     if (this.phase !== 'fighting') return;
     if (this.challenge < floorChallenges.length - 1) {
       this.phase = 'cleared';
       return;
     }
+    this.assembleBoss();
     this.sendMachetes();
   }
 
   /** The three elevators arrive, packed with mannequins that carry machetes. */
   private sendMachetes() {
     const { floor } = this.built;
-    this.phase = 'macheteWave';
-    this.health = 100;
     const { speed } = floorChallenges[this.challenge];
     // Nobody arrives on top of a player who stands in the middle cabin.
     const places = this.elevator.placesInCabins(macheteMannequins).map((at): Point => (this.elevator.contains(this.place) && at[1] > 35.9 && at[1] < 38.1 ? [at[0], at[1] + 4.5] : at));
@@ -553,6 +563,7 @@ export class MannequinGame {
       const m = new Mannequin(mannequinKinds.machete, place, floor.elevation, speed, floor.ceiling - floor.elevation);
       m.figure.rotation.y = -Math.PI / 2;
       this.here.push(m);
+      this.arriving.add(m);
       this.building.add(m.figure);
     }
     this.elevator.setAllDoors(true);
@@ -566,9 +577,9 @@ export class MannequinGame {
     this.sounds?.crash();
   }
 
-  /** The nearest fallen mannequins become the boss; the others stay where they lie. */
+  /** The nearest fallen mannequins of this floor become the boss; the others stay where they lie, and those with machetes fight on. */
   private buildBoss(place: Point, damage = 0): Boss {
-    const nearest = [...this.here].sort((a, b) => levelDistance(a.place, place) - levelDistance(b.place, place)).slice(0, mannequinsInBoss);
+    const nearest = this.here.filter(({ kind }) => !kind.hasMachete).sort((a, b) => levelDistance(a.place, place) - levelDistance(b.place, place)).slice(0, mannequinsInBoss);
     for (const m of nearest) m.finishFalling();
     this.boss = new Boss(this.building, nearest, place, this.built.floor.elevation, damage);
     return this.boss;
@@ -669,20 +680,31 @@ export class MannequinGame {
     }
     if ((this.untilNextWakes -= seconds) <= 0) {
       this.untilNextWakes = 5;
-      if (this.challenge > 0 && this.phase !== 'macheteWave') for (const m of this.standing.filter((m) => !m.awake).slice(0, 2)) m.wake();
+      if (this.challenge > 0 && !this.waitsForDoors) for (const m of this.standing.filter((m) => !m.awake).slice(0, 2)) m.wake();
     }
     for (const m of this.here) {
       m.recoil(seconds);
-      if (m.standing && m.awake && !m.staggering) this.chase(m, seconds);
+      if (!m.standing) this.arriving.delete(m);
+      else if (this.arriving.has(m)) this.runOut(m, seconds);
+      else if (m.awake && !m.staggering) this.chase(m, seconds);
     }
   }
 
+  private get waitsForDoors() { return this.elevator.letsMannequinsOut && !this.elevator.allOpen; }
+
+  /** Runs one from its cabin onto the landing, where it begins to hunt the player. */
+  private runOut(m: Mannequin, seconds: number) {
+    if (this.waitsForDoors) return;
+    m.wake();
+    const wayOut = this.elevator.wayOut(m.place);
+    if (!wayOut || levelDistance(m.place, this.place) < 1.5 || !this.pursuit.run(m, wayOut, seconds)) this.arriving.delete(m);
+  }
+
   private wakeMannequins() {
-    // They wait for the doors.
-    if (this.phase === 'macheteWave' && !this.elevator.allOpen) return;
+    if (this.waitsForDoors) return;
     const asleep = this.standing.filter((m) => !m.awake);
     if (this.challenge > 0) {
-      for (const m of asleep) if (this.grid.distance(m.place) < wakeDistance) m.wake();
+      for (const m of asleep) if (m.kind.hasMachete || this.grid.distance(m.place) < wakeDistance) m.wake();
       return;
     }
     // While learning, they come one at a time until the first is dead, then two at a time.
@@ -734,7 +756,7 @@ export class MannequinGame {
     const { progress, goal, place } = this;
     this.screen.showStatus({
       floor: this.built.floor.name,
-      left: this.boss ? '' : `${progress.left} left on this floor`,
+      left: this.boss && !progress.left ? '' : `${progress.left} left on this floor`,
       health: this.health,
       energy: this.weapons.energy,
       armed: this.weapons.group.visible,
@@ -786,7 +808,9 @@ export class MannequinGame {
     this.input.pitch = saved.pitch;
     // A ride begins again with open doors.
     this.phase = saved.phase === 'riding' ? 'cleared' : saved.phase;
-    if (this.phase === 'macheteWave') this.elevator.setAllDoors(true);
+    const inCabins = this.standing.filter((m) => m.kind.hasMachete && this.elevator.wayOut(m.place));
+    inCabins.forEach((m) => this.arriving.add(m));
+    if (inCabins.length) this.elevator.setAllDoors(true);
     else if (this.elevator.contains(this.place)) this.elevator.setDoors(true);
     if (!saved.boss) return;
     const boss = this.buildBoss(saved.boss.assembledAt, saved.boss.damage);
@@ -830,6 +854,8 @@ export class MannequinGame {
   private clearThings() {
     for (const m of this.mannequins.flat()) this.building.remove(m.figure);
     this.mannequins = [];
+    this.arriving.clear();
+    this.slowMotion.stop();
     this.boss?.remove();
     this.boss = null;
     this.ending?.remove();

@@ -31,6 +31,12 @@ export class GameSounds {
     this.tone('sawtooth', 120, 28, 0.9, 0.22);
     this.noise(0.7, 0.2);
   }
+  /** A blast heard in slow motion. */
+  slowBlast() {
+    this.tone('sawtooth', 70, 18, 2.4, 0.3);
+    this.tone('sine', 240, 30, 2, 0.16);
+    this.noise(2.4, 0.4, 'lowpass', 420);
+  }
   /** A shot that does no harm. */
   ricochet() { this.tone('triangle', 2600, 900, 0.16, 0.07); }
   clatter() { this.noise(0.12, 0.1); }

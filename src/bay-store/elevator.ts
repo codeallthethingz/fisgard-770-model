@@ -137,6 +137,15 @@ export class Elevator {
     });
   }
 
+  /** Where someone in one of the cabins runs to get out: straight through the doors, then apart on the landing. Null for whoever is out. */
+  wayOut([east, south]: Point): Point | null {
+    const cabin = cabins.find(({ north, south: end }) => south > north - 1.2 && south < end + 1.2);
+    const { west } = elevatorShaft;
+    if (!cabin || east < west - 1.8) return null;
+    const middle = (cabin.north + cabin.south) / 2;
+    return east > west - 0.4 ? [west - 0.6, south] : [west - 2.5, middle + (south - middle) * 2.2];
+  }
+
   /** The button the player needs next: the one inside when they stand in the cabin. */
   nextButton([east, south]: Point): Point {
     const { x, z } = (this.contains([east, south]) ? this.up : this.hall).group.position;

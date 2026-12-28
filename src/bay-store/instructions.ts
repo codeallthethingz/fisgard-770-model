@@ -2,7 +2,7 @@ import type { BossLimb } from './floor-challenges';
 import { kindsExplained } from './mannequin-kinds';
 import type { Weapon, WeaponName } from './weapons';
 
-export type Phase = 'fighting' | 'cleared' | 'riding' | 'macheteWave' | 'bossAssembling' | 'bossFight' | 'bossFalling' | 'wallOpen' | 'zipLine' | 'dinner';
+export type Phase = 'fighting' | 'cleared' | 'riding' | 'bossAssembling' | 'bossFight' | 'bossFalling' | 'wallOpen' | 'zipLine' | 'dinner';
 /** What the player has tried so far. */
 export interface Practice { metresWalked: number; radiansTurned: number; jumps: number; shotsFired: number; weaponChanges: number }
 export interface Progress extends Practice {
@@ -60,8 +60,7 @@ export function instructionFor(p: Progress, touch = false): string {
   }
   return {
     riding: 'Going up.',
-    bossAssembling: 'Something is putting itself together.',
-    macheteWave: 'The elevators are full of mannequins with machetes. They hit harder, and jump aside when you aim at them.',
+    bossAssembling: 'Something is putting itself together, and the elevators are full of mannequins with machetes. They hit harder, and jump aside when you aim at them.',
     bossFight: p.bossLimb ? bossSteps[p.bossLimb] : '',
     bossFalling: '',
     wallOpen: `The boss broke through the wall. Go to the hole, look at the zip line handle and ${use}.`,

@@ -89,7 +89,8 @@ export class PlasmaBlast {
     this.age += seconds;
     const left = Math.max(0, 1 - this.age / 0.55);
     this.flash.scale.setScalar(0.5 + (1 - left) * cannon.blastRadius);
-    this.flash.material.opacity = left * 0.6;
+    // The player often stands inside it, and should see the pieces fly.
+    this.flash.material.opacity = left ** 5 * 0.5;
     (this.arcs.material as THREE.LineBasicMaterial).opacity = left;
     return left > 0;
   }

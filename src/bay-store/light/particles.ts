@@ -132,7 +132,7 @@ export class Particles {
 
   explosion(at: THREE.Vector3, isPlasma: boolean) {
     const colours = isPlasma ? plasma : flame;
-    for (let i = 0; i < 16; i++) this.glow(at.clone().addScaledVector(spread(), 0.3), pick(colours), 3.2, spread().multiplyScalar(2.4), 0.18 + Math.random() * 0.3, 0.7 + Math.random() * 0.9, { falls: -1, drag: 3 });
+    for (let i = 0; i < 16; i++) this.glow(at.clone().addScaledVector(spread(), 0.3), pick(colours), 3.2, spread().multiplyScalar(2.4), (0.18 + Math.random() * 0.3) * (isPlasma ? 0.35 : 1), 0.7 + Math.random() * 0.9, { falls: -1, drag: 3 });
     for (let i = 0; i < (usesTouch ? 45 : 130); i++) this.glow(at, pick(colours), 6, spread().multiplyScalar(4 + Math.random() * 5).setY(Math.random() * 7), 0.5 + Math.random() * 1.3, 0.022 + Math.random() * 0.02);
     // Embers that hang in the air.
     for (let i = 0; i < 24; i++) this.glow(at.clone().addScaledVector(spread(), 1.1), pick(colours), 4, spread().multiplyScalar(0.7).setY(0.4 + Math.random()), 1.5 + Math.random() * 2.5, 0.018, { falls: -0.1, drag: 0.8 });
