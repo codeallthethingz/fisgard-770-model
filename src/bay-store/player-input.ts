@@ -18,7 +18,8 @@ export class PlayerInput {
   constructor(private surface: HTMLElement, actions: Actions) {
     this.touch = new TouchControls({
       ...actions,
-      look: (right, down) => this.look(right * 0.006, down * 0.006),
+      // Only the mouse is inverted: a finger that moves up looks up.
+      look: (right, down) => this.look(right * 0.006, -down * 0.006),
       pressFire: () => {
         this.triggerHeld = true;
         actions.shoot();
@@ -64,11 +65,11 @@ export class PlayerInput {
   /** Whether the player is turning the view, or did a moment ago. */
   get isLooking() { return performance.now() - this.lastLook < 250; }
 
-  /** Up and down are inverted: pulling the mouse or a finger back looks up. */
-  private look(right: number, down: number) {
+  /** `up` is above 0 to look up. The mouse is inverted: pulling it back looks up. */
+  private look(right: number, up: number) {
     this.lastLook = performance.now();
     this.yaw -= right;
-    this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + down));
+    this.pitch = Math.max(-1.4, Math.min(1.4, this.pitch + up));
   }
 
   capture() {
