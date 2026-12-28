@@ -7,7 +7,7 @@ export const waterLevel = 16.5;
 export const ring = { centre: new THREE.Vector2(-110, 45), radius: 260, height: 102 };
 /** Where the left edge of the ring picture is, in degrees clockwise from north. The Empress is then straight out from the hole. */
 export const pictureStartsAt = 232;
-const files = ['harbour-1.webp', 'harbour-2.webp', 'harbour-reflection.webp'];
+const files = ['harbour-1.webp', 'harbour-2.webp', 'harbour-reflection.webp', 'harbour-sky.webp'];
 const textures = new Map<string, Promise<THREE.Texture>>();
 /** Loads a picture once; later calls get the same one. */
 function loadPicture(file: string) {
@@ -16,7 +16,7 @@ function loadPicture(file: string) {
 }
 async function load(file: string) {
   const texture = await new THREE.TextureLoader().loadAsync(`photos/${file}`);
-  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.colorSpace = file.endsWith('sky.webp') ? THREE.NoColorSpace : THREE.SRGBColorSpace;
   texture.anisotropy = 8;
   return texture;
 }
@@ -30,21 +30,21 @@ function buildRing(): { group: THREE.Group; materials: THREE.ShaderMaterial[] } 
     const material = new THREE.ShaderMaterial({
       transparent: true,
       side: THREE.DoubleSide,
-      uniforms: { picture: { value: null }, ...skyUniforms },
+      uniforms: { picture: { value: null }, photographedSky: { value: null }, side: { value: half }, ...skyUniforms },
       vertexShader: /* glsl */ `
         varying vec2 at;
         varying vec3 place;
         void main() { at = uv; place = (modelMatrix * vec4(position, 1.0)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(place, 1.0); }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D picture;
+        uniform sampler2D picture, photographedSky;
+        uniform float side;
         ${skyColour}
         varying vec2 at;
         varying vec3 place;
         void main() {
           vec3 colour = texture2D(picture, at).rgb;
           // Where the photograph shows its own sky, the evening sky takes its place.
-          float isSky = smoothstep(0.04, 0.2, colour.b - colour.r) * smoothstep(0.12, 0.26, at.y);
-          isSky = max(isSky, smoothstep(0.75, 0.95, at.y));
+          float isSky = max(texture2D(photographedSky, vec2((side + at.x) / 2.0, at.y)).r, smoothstep(0.9, 0.98, at.y));
           vec3 warm = colour * vec3(1.18, 0.98, 0.80);
           colour = mix(warm, skyColour(normalize(place - cameraPosition), 0.0), isSky);
           gl_FragColor = vec4(colour, smoothstep(0.0, 0.012, at.y));
@@ -183,7 +183,8 @@ export class HarbourView {
       this.group.getWorldPosition(own.origin.value);
       own.origin.value.y = 0;
     };
-    void loadHarbourPictures().then(([left, right, reflection]) => {
+    void loadHarbourPictures().then(([left, right, reflection, photographedSky]) => {
+      for (const { uniforms } of this.pictures.materials) uniforms.photographedSky.value = photographedSky;
       this.pictures.materials[0].uniforms.picture.value = left;
       this.pictures.materials[1].uniforms.picture.value = right;
       own.reflection.value = reflection;

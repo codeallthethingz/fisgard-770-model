@@ -26,6 +26,7 @@ const common = /* glsl */ `
 const shadeAndAir = /* glsl */ `
   uniform sampler2D sunShadow;
   uniform mat4 toSun, toWorld;
+  uniform vec4 corners;
   uniform vec3 sunColour, sunWay, eye, firstLamp;
   uniform float seconds, airLight, lampStrength, tall;
   float openness( vec3 p, vec2 uv, float turn ) {
@@ -49,6 +50,8 @@ const shadeAndAir = /* glsl */ `
     vec4 q = toSun * vec4( world, 1.0 );
     vec3 s = q.xyz / q.w;
     if ( any( lessThan( s, vec3( 0.0 ) ) ) || any( greaterThan( s, vec3( 1.0 ) ) ) ) return 0.0;
+    // Only the dust in the store shows the light.
+    if ( any( lessThan( world.xz, corners.xy ) ) || any( greaterThan( world.xz, corners.zw ) ) ) return 0.0;
     return step( s.z - 0.0004, textureLod( sunShadow, s.xy, 0.0 ).r );
   }
   void main() {
@@ -203,7 +206,7 @@ export class GamePicture {
     this.lit = new THREE.WebGLRenderTarget(1, 1, { type, depthBuffer: false, generateMipmaps: !usesTouch, minFilter: usesTouch ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter });
     this.shared.depths.value = this.scenePicture.depthTexture;
     this.shade = pass({
-      ...this.shared, ...lamps, sunShadow: { value: null }, toSun: { value: new THREE.Matrix4() }, sunColour: { value: new THREE.Color() }, sunWay: { value: new THREE.Vector3() },
+      ...this.shared, ...lamps, sunShadow: { value: null }, toSun: { value: new THREE.Matrix4() }, sunColour: { value: new THREE.Color() }, sunWay: { value: new THREE.Vector3() }, corners: { value: new THREE.Vector4() },
       eye: { value: new THREE.Vector3() }, airLight: { value: 1 }, tall: { value: 1 },
     }, shadeAndAir);
   }
@@ -243,6 +246,7 @@ export class GamePicture {
     this.uniform(this.shade, 'toSun').copy(sun.shadow.matrix);
     this.uniform(this.shade, 'sunColour').copy(sun.color).multiplyScalar(sun.intensity);
     this.uniform(this.shade, 'sunWay').copy(sun.position).sub(sun.target.position).normalize();
+    this.uniform(this.shade, 'corners').copy(this.light.storeCorners);
     camera.getWorldPosition(this.uniform(this.shade, 'eye'));
     const { x, y } = this.shared.pixel.value;
     this.drawTo(this.small[0], this.shade);

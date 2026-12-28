@@ -38,7 +38,7 @@ export function buildSky(radius: number) {
     uniforms: skyUniforms,
     vertexShader: /* glsl */ `
       varying vec3 direction;
-      void main() { direction = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+      void main() { direction = (modelMatrix * vec4(position, 1.0)).xyz - cameraPosition; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: /* glsl */ `
       varying vec3 direction;
       ${skyColour}

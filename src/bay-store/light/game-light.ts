@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { Point } from '../../building-dimensions';
+import { outline, type Point } from '../../building-dimensions';
 import { usesTouch } from '../../screen-kind';
 import type { StoreFloor } from '../departments';
 import { setShadowSize } from './soft-shadows';
@@ -32,6 +32,11 @@ export class GameLight {
   }
 
   get sun() { return this.stage.sun; }
+  /** The north-west and south-east corners of the store in the world. */
+  get storeCorners() {
+    const { x, z } = this.stage.building.position;
+    return new THREE.Vector4(x + outline.west, z + outline.north, x + outline.east, z + outline.south);
+  }
 
   enter() {
     const { sun, daylight, building, scene } = this.stage;

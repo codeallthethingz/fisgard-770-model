@@ -83,12 +83,15 @@ function nameLabel(text: string, east: number, elevation: number, south: number)
   return label;
 }
 
+/** Floors and ceilings reach into the walls, so that no light comes through between them. */
+const intoWalls = ({ west, east, north, south }: Rectangle): Rectangle => ({ west: west > 1 ? west : west - 0.3, east: east + 0.3, north: north - 0.3, south: south + 0.3 });
+
 /** Puts the floor, columns, elevators and fixtures in the batch and returns what stands in the way. */
 export function layOutFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): { obstacles: Rectangle[]; displays: DisplayPlan[] } {
   const { extent, elevation, ceiling } = floor;
   const set = new FixtureSet(shell, elevation);
   const standingHere = columns.filter((c) => c.west > extent.west);
-  shell.box(storeMaterials.floor, extent, elevation - 0.3, elevation);
+  shell.box(storeMaterials.floor, intoWalls(extent), elevation - 0.3, elevation);
   for (const c of standingHere) {
     shell.column(storeMaterials.cream, [(c.west + c.east) / 2, (c.north + c.south) / 2], columnRadius, elevation, ceiling);
     set.obstacle(c);
@@ -116,7 +119,7 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
     if (i === 0) nameLabels.add(nameLabel(name, east, elevation + 3, south));
   });
   const lid = new SolidBatch();
-  lid.box(storeMaterials.linen, extent, ceiling, ceiling + 0.05, false);
+  lid.box(storeMaterials.linen, intoWalls(extent), ceiling, ceiling + 0.05, false);
   for (let east = extent.west + 3.7; east < extent.east; east += 7.34) for (let south = 3.4; south < extent.south; south += 6.74) {
     if (east > elevatorShaft.west && south > elevatorShaft.north && south < elevatorShaft.south) continue;
     lid.shape(lamp, new THREE.SphereGeometry(0.2, 12, 8), east, ceiling - 0.3, south);

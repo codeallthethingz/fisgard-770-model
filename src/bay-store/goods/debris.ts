@@ -12,6 +12,19 @@ import { randomSpin, type LoosePiece, type LoosePieces } from './loose-pieces';
 const [mostChunks, mostBits] = usesTouch ? [150, 60] : [420, 180];
 const gone = new THREE.Matrix4().makeScale(0, 0, 0);
 
+/** A torn piece of cloth, crumpled, in a space of one metre each way. */
+function rag(): THREE.BufferGeometry {
+  const sheet = new THREE.PlaneGeometry(1, 1, 11, 11).rotateX(-Math.PI / 2);
+  const place = sheet.getAttribute('position');
+  for (let i = 0; i < place.count; i++) {
+    const [x, z] = [place.getX(i), place.getZ(i)];
+    const ragged = 1 - 0.16 * Math.abs(Math.sin(Math.atan2(z, x) * 5.3 + 1));
+    place.setXYZ(i, x * ragged, 0.26 * Math.sin(x * 9 + z * 4) + 0.24 * Math.sin(z * 11 - x * 5 + 2), z * ragged);
+  }
+  sheet.computeVertexNormals();
+  return sheet;
+}
+
 /** Hands out places in a mesh. When all are taken, the oldest piece vanishes. */
 class Places {
   private pieces: (LoosePiece | undefined)[];
@@ -62,7 +75,7 @@ export class Debris {
 
   /** Splits a part across its longest side. */
   breakPart({ material, size, at, shape }: FittingPart, floor: number, push: THREE.Vector3) {
-    const isGlass = material === 'glass';
+    const [isGlass, isCloth] = [material === 'glass', material === 'linen'];
     const long = Math.max(...size);
     const along = size.indexOf(long);
     const across = [0, 1, 2].filter((axis) => axis !== along).sort((a, b) => size[b] - size[a])[0];
@@ -74,10 +87,11 @@ export class Debris {
       scale.setComponent(along, (long / count) * (0.6 + Math.random() * 0.45));
       scale.setComponent(across, (size[across] / rows) * (isGlass ? 0.25 + Math.random() * 0.5 : 0.6 + Math.random() * 0.35));
       scale.clampScalar(0.006, isGlass ? 0.3 : 1.1);
+      if (isCloth) scale.set(0.45 + Math.random() * 0.5, 0.09, 0.35 + Math.random() * 0.4);
       const from = new THREE.Vector3(at[0], floor + at[1], at[2]);
       from.setComponent(along, from.getComponent(along) + ((step + 0.5) / count - 0.5) * long);
       from.setComponent(across, from.getComponent(across) + ((row + 0.5) / rows - 0.5) * size[across]);
-      this.bitsOf(material).take((mesh, place) => this.piece(from, new THREE.Quaternion(), scale, scale.clone().multiplyScalar(0.5), push, material === 'linen' ? 2.5 : 0.15, (shown) => {
+      this.bitsOf(material).take((mesh, place) => this.piece(from, new THREE.Quaternion(), scale, scale.clone().multiplyScalar(0.5), push, isCloth ? 2.5 : 0.15, (shown) => {
         mesh.setMatrixAt(place, shown);
         mesh.instanceMatrix.needsUpdate = true;
       }));
@@ -87,7 +101,7 @@ export class Debris {
   private bitsOf(material: FittingMaterial) {
     let known = this.bits.get(material);
     if (!known) {
-      const mesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), fittingLooks()[material].broken, mostBits);
+      const mesh = new THREE.InstancedMesh(material === 'linen' ? rag() : new THREE.BoxGeometry(1, 1, 1), fittingLooks()[material].broken, mostBits);
       for (let i = 0; i < mostBits; i++) mesh.setMatrixAt(i, gone);
       mesh.frustumCulled = false;
       mesh.castShadow = material !== 'glass';
