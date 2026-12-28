@@ -5,6 +5,7 @@ import { materials } from '../materials';
 import { SolidBatch } from '../solid-batch';
 import { departmentAreas, elevatorCabin, elevatorShaft, outerCabins, storeFloors, type StoreFloor, type StoreYear } from './departments';
 import { FixtureSet, placeFixtures, storeMaterials } from './fixtures';
+import { seededRandom, type DisplayPlan } from './goods/display-plan';
 
 export interface BuiltFloor {
   floor: StoreFloor;
@@ -16,6 +17,8 @@ export interface BuiltFloor {
   /** Department names that face the viewer from outside. */
   nameLabels: THREE.Group;
   obstacles: Rectangle[];
+  /** The counters, racks and tables, with the goods on them. */
+  displays: DisplayPlan[];
   /** The two halves of the middle elevator's door, north then south. */
   elevatorDoors: THREE.Mesh[];
   /** The doors of the two outer elevators, in pairs like those of the middle one. */
@@ -77,7 +80,7 @@ function nameLabel(text: string, east: number, elevation: number, south: number)
 }
 
 /** Puts the floor, columns, elevators and fixtures in the batch and returns what stands in the way. */
-export function layOutFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): { obstacles: Rectangle[] } {
+export function layOutFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): { obstacles: Rectangle[]; displays: DisplayPlan[] } {
   const { extent, elevation, ceiling } = floor;
   const set = new FixtureSet(shell, elevation);
   const standingHere = columns.filter((c) => c.west > extent.west);
@@ -89,18 +92,19 @@ export function layOutFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatc
   // The main floor's elevators end under the mezzanine, which has its own.
   const above = storeFloors.find((other) => other.elevation > elevation && other.elevation < ceiling);
   addElevators(set, (above ? above.elevation - 0.3 : ceiling) - elevation);
-  for (const { fixtures, areas } of floor.departments[year]) for (const index of areas) placeFixtures(set, fixtures, departmentAreas[index], standingHere);
+  const random = seededRandom(year * 10 + storeFloors.indexOf(floor));
+  for (const department of floor.departments[year]) for (const index of department.areas) placeFixtures(set, department, departmentAreas[index], standingHere, year, random);
   if (extent.west > 1) {
     const rail = rectangle(extent.west, extent.north, extent.west + 0.12, extent.south);
     set.box(storeMaterials.oak, rail, 0, 1.05);
     set.obstacle(rail);
   }
-  return { obstacles: set.obstacles };
+  return { obstacles: set.obstacles, displays: set.displays };
 }
 
 function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): BuiltFloor {
   const { extent, elevation, ceiling } = floor;
-  const { obstacles } = layOutFloor(floor, year, shell);
+  const { obstacles, displays } = layOutFloor(floor, year, shell);
   const hangingSigns = new THREE.Group();
   const nameLabels = new THREE.Group();
   for (const { name, areas } of floor.departments[year]) areas.forEach((index, i) => {
@@ -122,7 +126,7 @@ function buildFloor(floor: StoreFloor, year: StoreYear, shell: SolidBatch): Buil
     group.add(door);
     return door;
   }));
-  return { floor, elevatorDoors, outerElevatorDoors, group, ceiling: lid.build(), hangingSigns, nameLabels, obstacles };
+  return { floor, elevatorDoors, outerElevatorDoors, group, ceiling: lid.build(), hangingSigns, nameLabels, obstacles, displays };
 }
 const lamp = new THREE.MeshBasicMaterial({ color: 0xfff3cf });
 

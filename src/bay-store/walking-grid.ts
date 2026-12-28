@@ -23,6 +23,12 @@ export class WalkingGrid {
     return !this.obstacles.some((o) => east > o.west - r && east < o.east + r && south > o.north - r && south < o.south + r);
   }
 
+  /** Lets walkers through where one of the obstacles stood. */
+  open(gone: Rectangle) {
+    this.obstacles = this.obstacles.filter((o) => o !== gone);
+    for (let i = 0; i < this.blocked.length; i++) if (this.blocked[i] && this.canStand(...this.centre(i))) this.blocked[i] = 0;
+  }
+
   /** Slides along whatever is in the way. */
   move([east, south]: Point, eastBy: number, southBy: number): Point {
     const nextEast = this.canStand(east + eastBy, south) ? east + eastBy : east;

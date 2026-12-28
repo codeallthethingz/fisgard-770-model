@@ -81,6 +81,12 @@ export class Elevator {
     this.shopGrid = new WalkingGrid(built.floor.extent, built.obstacles, 0.35);
   }
 
+  /** Lets walkers through where a display stood. */
+  openGround(gone: Rectangle) {
+    this.walls = this.walls.filter((wall) => wall !== gone);
+    for (const grid of [this.mannequinGrid, this.openGrid, this.shopGrid]) grid.open(gone);
+  }
+
   /** Puts the doors back as they are drawn outside the game. */
   restoreDoors() {
     this.open = this.wanted = this.outerOpen = this.outerWanted = 0;

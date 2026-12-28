@@ -1,6 +1,9 @@
+import type { Nature } from './goods/goods-nature';
+
 /** Short synthesised sounds, and the recorded voice that announces the floors. */
 export class GameSounds {
   private context = new AudioContext();
+  private breaks: number[] = [];
   private voice?: AudioBufferSourceNode;
 
   swing() { this.noise(0.16, 0.12); }
@@ -28,6 +31,24 @@ export class GameSounds {
   /** A shot that does no harm. */
   ricochet() { this.tone('triangle', 2600, 900, 0.16, 0.07); }
   clatter() { this.noise(0.12, 0.1); }
+  /** Something for sale, or what it stood on. A blast breaks a hundred things at once, of which a few are enough to hear. */
+  break(nature: Nature) {
+    const now = this.context.currentTime;
+    this.breaks = this.breaks.filter((at) => now - at < 0.09);
+    if (this.breaks.length > 3) return;
+    this.breaks.push(now);
+    const pitch = 0.8 + Math.random() * 0.5;
+    if (nature === 'china' || nature === 'glass') {
+      for (const [ring, delay] of [[2900, 0], [4300, 0.03], [5600, 0.07]]) this.tone('triangle', ring * pitch, ring * pitch * 0.8, 0.16 + delay, 0.05);
+      this.noise(0.22, 0.12, 'highpass', 3200);
+    } else if (nature === 'metal') {
+      for (const ring of [410, 1130, 1970]) this.tone('triangle', ring * pitch, ring * pitch * 0.97, 0.4, 0.06);
+      this.noise(0.08, 0.15);
+    } else if (nature === 'wood') {
+      this.tone('square', 190 * pitch, 60, 0.07, 0.1);
+      this.noise(0.18, 0.3, 'bandpass', 1300);
+    } else this.noise(0.16, 0.16);
+  }
   crash() {
     this.tone('sawtooth', 90, 22, 1.6, 0.3);
     this.noise(1.8, 0.45);
@@ -108,9 +129,9 @@ export class GameSounds {
     return buffer;
   }
 
-  private noise(seconds: number, volume: number) {
+  private noise(seconds: number, volume: number, type: BiquadFilterType = 'lowpass', frequency = 900) {
     const source = new AudioBufferSourceNode(this.context, { buffer: this.hiss(seconds) });
-    source.connect(new BiquadFilterNode(this.context, { type: 'lowpass', frequency: 900 })).connect(this.fading(volume, seconds));
+    source.connect(new BiquadFilterNode(this.context, { type, frequency })).connect(this.fading(volume, seconds));
     source.start();
   }
 

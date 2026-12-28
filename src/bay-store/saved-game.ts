@@ -1,6 +1,7 @@
 import type { Point } from '../building-dimensions';
 import type { StoreYear } from './departments';
 import { floorChallenges } from './floor-challenges';
+import type { SavedDisplays } from './goods/floor-displays';
 import type { Phase, Practice } from './instructions';
 import type { SavedMarks } from './shot-marks';
 import type { WeaponName } from './weapons';
@@ -22,6 +23,8 @@ export interface SavedGame {
   mannequins: SavedMannequin[][];
   boss: { assembledAt: Point; place: Point; damage: number } | null;
   marks?: SavedMarks;
+  /** The displays of each floor reached so far. */
+  displays?: SavedDisplays[];
 }
 
 const gameKey = 'mannequin-game';
