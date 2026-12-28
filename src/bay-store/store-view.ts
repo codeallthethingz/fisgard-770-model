@@ -16,7 +16,7 @@ import { fillDirectory } from './store-directory';
 import { storePhotos } from './store-photos';
 
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
-const buttonsIn = (id: string) => document.querySelectorAll<HTMLButtonElement>(`#${id} button`);
+const findButtons = (id: string) => document.querySelectorAll<HTMLButtonElement>(`#${id} button`);
 
 function createStoreStage() {
   const stage = createStage(element('store-view'), { left: 220, right: 320 });
@@ -49,14 +49,14 @@ class StoreView {
     this.store = new FurnishedStore(this.stage.building, address.get('year') === '1977' ? 1977 : 1921, goods);
     foldTextsOnPhones();
     this.game = new MannequinGame(this.stage, () => this.returnFromGame());
-    this.addFloorButtons();
+    this.fillFloorList();
     this.listenToButtons();
     this.store.addToBuilding();
     this.stage.resize();
     this.photoButton.setAttribute('aria-pressed', String(address.get('photos') !== null));
     this.showFloor(this.shownFloor, true);
     this.stage.restoreCamera(address.get('camera'));
-    this.openGameAtStart(address.get('play'));
+    this.openRequestedGame(address.get('play'));
     this.lastDrawnAt = performance.now();
   }
 
@@ -89,13 +89,13 @@ class StoreView {
     element('store-floors').append(button);
   }
 
-  private addFloorButtons() {
+  private fillFloorList() {
     this.addFloorButton(null, 'Whole store');
     for (let i = storeFloors.length - 1; i >= 0; i--) this.addFloorButton(i, storeFloors[i].name);
   }
 
   private listenToButtons() {
-    buttonsIn('store-years').forEach((button) => button.addEventListener('click', () => this.showYear(Number(button.dataset.year) as StoreYear)));
+    findButtons('store-years').forEach((button) => button.addEventListener('click', () => this.showYear(Number(button.dataset.year) as StoreYear)));
     this.photoButton.addEventListener('click', () => {
       this.photoButton.setAttribute('aria-pressed', String(!this.photosShown));
       this.updatePhotos();
@@ -136,8 +136,8 @@ class StoreView {
   }
 
   private updateButtons() {
-    buttonsIn('store-floors').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.floor === String(this.shownFloor ?? 'all'))));
-    buttonsIn('store-years').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(this.store.year))));
+    findButtons('store-floors').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.floor === String(this.shownFloor ?? 'all'))));
+    findButtons('store-years').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(this.store.year))));
     element('play-game').textContent = readSavedGame() ? 'Continue the game' : 'Fight the mannequins';
   }
 
@@ -150,7 +150,7 @@ class StoreView {
   }
 
   /** A link with `play` opens a late part of the game. A reload during the game goes back into it. */
-  private openGameAtStart(startAt: string | null) {
+  private openRequestedGame(startAt: string | null) {
     if (startAt && startAt in startingPoints) this.playGame(startAt as StartingPoint);
     else if (wasOpen() && readSavedGame()) this.playGame(null);
   }

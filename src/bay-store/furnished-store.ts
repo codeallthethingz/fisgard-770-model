@@ -14,7 +14,7 @@ function isFloorVisible(floor: number, shownFloor: number | null): boolean {
 }
 
 /** The floors whose goods are set out. The mezzanine, floor 2, is open to the main floor below it. */
-function floorsWithGoods(shownFloor: number | null): number[] {
+function listFloorsWithGoods(shownFloor: number | null): number[] {
   if (shownFloor === null) return [];
   return shownFloor === 2 ? [1, 2] : [shownFloor];
 }
@@ -64,7 +64,7 @@ export class FurnishedStore {
       ceiling.visible = hangingSigns.visible = false;
       nameLabels.visible = floor === shownFloor;
     });
-    this.displays.show(floorsWithGoods(shownFloor));
+    this.displays.show(listFloorsWithGoods(shownFloor));
   }
 
   /** Lays the photos over the fronts, and stands the one of the shown floor on it. */
