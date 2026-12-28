@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { Point } from '../building-dimensions';
 import type { Mannequin } from './mannequin';
+import type { Dodge } from './mannequin-kinds';
 import type { WalkingGrid } from './walking-grid';
 
 const reach = 0.95;
@@ -25,11 +26,11 @@ export class MannequinPursuit {
     const far = levelDistance(m.place, player);
     if (far < reach) return true;
     const before = m.place;
-    const dodge = m.kind.clever ? this.dodge(m, seconds, player, ahead) : 0;
+    const dodge = m.kind.dodge ? this.dodge(m, m.kind.dodge, seconds, player, ahead) : 0;
     // The last few metres are straight at the player, from wherever it has got to.
-    const goesBehind = m.kind.clever && far > 6 && levelDistance(before, this.behind) > 1.5;
+    const goesBehind = m.kind.dodge && far > 6 && levelDistance(before, this.behind) > 1.5;
     const after = goesBehind ? this.gridBehind.stepToward(before, this.behind, m.speed * seconds) : this.grid.stepToward(before, player, m.speed * seconds);
-    let [east, south] = [-ahead.z * dodge * 4.5 * seconds, ahead.x * dodge * 4.5 * seconds];
+    let [east, south] = [-ahead.z * dodge * seconds, ahead.x * dodge * seconds];
     const push = 0.6 * m.speed * seconds;
     for (const other of others) {
       const apart = levelDistance(before, other.place);
@@ -42,16 +43,16 @@ export class MannequinPursuit {
     return false;
   }
 
-  /** Which way it is jumping aside: 1 to the player's right, -1 to the left, 0 when it is not. */
-  private dodge(m: Mannequin, seconds: number, player: Point, ahead: THREE.Vector3): number {
+  /** How fast it is jumping aside: above 0 to the player's right, below 0 to the left, 0 when it is not. */
+  private dodge(m: Mannequin, { metresPerSecond, seconds: lasts, rest, within, aimWithin }: Dodge, seconds: number, player: Point, ahead: THREE.Vector3): number {
     m.dodgeSeconds -= seconds;
-    if (m.dodgeSeconds > 0) return m.dodgeSide;
+    if (m.dodgeSeconds > 0) return m.dodgeSide * metresPerSecond;
     const toward = new THREE.Vector3(m.place[0] - player[0], 0, m.place[1] - player[1]);
-    const isAimedAt = toward.length() > 2.5 && toward.length() < 20 && toward.angleTo(ahead.clone().setY(0)) < Math.atan(0.5 / toward.length());
+    const isAimedAt = toward.length() > 2.5 && toward.length() < within && toward.angleTo(ahead.clone().setY(0)) < Math.atan(aimWithin / toward.length());
     // Rests for a moment between two jumps, so that it can be hit.
-    if (!isAimedAt || m.dodgeSeconds > -1.1) return 0;
-    m.dodgeSeconds = 0.35;
+    if (!isAimedAt || m.dodgeSeconds > -rest) return 0;
+    m.dodgeSeconds = lasts;
     m.dodgeSide = Math.random() < 0.5 ? 1 : -1;
-    return m.dodgeSide;
+    return m.dodgeSide * metresPerSecond;
   }
 }

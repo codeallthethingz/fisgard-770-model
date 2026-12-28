@@ -89,6 +89,9 @@ export class WeaponFire {
     return caught;
   }
 
+  /** The beam of the boss's rail gun. */
+  streak(from: THREE.Vector3, to: THREE.Vector3) { this.show(shotStreak(from, to, 0x59c8ff, 0.06, 0.7)); }
+
   /** A bang that harms nobody. */
   explode(at: THREE.Vector3) { this.show(explosion(at, rocket.blastRadius)); }
 

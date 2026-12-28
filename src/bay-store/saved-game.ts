@@ -2,7 +2,7 @@ import type { Point } from '../building-dimensions';
 import type { StoreYear } from './departments';
 import { floorChallenges } from './floor-challenges';
 import type { Phase, Practice } from './instructions';
-
+import type { SavedMarks } from './shot-marks';
 import type { WeaponName } from './weapons';
 
 export interface SavedMannequin { place: Point; damage: number; awake: boolean; /** How it lies, as a quaternion, once it is down. */ lying: number[] | null; /** Where each part lies, when it was blown up. */ pieces: number[][] | null }
@@ -21,6 +21,7 @@ export interface SavedGame {
   practice: Practice;
   mannequins: SavedMannequin[][];
   boss: { assembledAt: Point; place: Point; damage: number } | null;
+  marks?: SavedMarks;
 }
 
 const gameKey = 'mannequin-game';

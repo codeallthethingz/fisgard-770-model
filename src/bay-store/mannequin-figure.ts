@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { mannequinKinds } from './mannequin-kinds';
+import { mannequinKinds, type MannequinKind } from './mannequin-kinds';
+import { buildMachete } from './weapon-models';
 
 const shellMaterial = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.25 });
 const shells = new Map(Object.values(mannequinKinds).map(({ colour }) => [colour, shellMaterial(colour)]));
@@ -17,7 +18,7 @@ const geometry = {
 };
 
 /** A faceless shop mannequin, 1.85 m tall, standing on its group's origin and facing +z. */
-export function buildFigure({ colour } = mannequinKinds.plain): { figure: THREE.Group; legs: THREE.Mesh[]; arms: THREE.Mesh[]; joints: THREE.Mesh[] } {
+export function buildFigure({ colour, hasMachete }: MannequinKind = mannequinKinds.plain): { figure: THREE.Group; legs: THREE.Mesh[]; arms: THREE.Mesh[]; joints: THREE.Mesh[] } {
   const figure = new THREE.Group();
   const shell = shells.get(colour)!;
   const add = (shape: THREE.BufferGeometry, x: number, y: number, material: THREE.Material = shell) => {
@@ -34,5 +35,12 @@ export function buildFigure({ colour } = mannequinKinds.plain): { figure: THREE.
   const joints = [[0, 1.51], [0.24, 1.42], [-0.24, 1.42]].map(([x, y]) => add(geometry.joint, x, y, jointMaterials.asleep));
   arms[0].rotation.z = 0.25;
   arms[1].rotation.z = -0.5;
+  if (hasMachete) {
+    const { model } = buildMachete();
+    // In the hand, across the arm, so that the blade stands up when the arm is held out.
+    model.position.set(0, -0.6, 0);
+    model.rotation.x = Math.PI / 2;
+    arms[0].add(model);
+  }
   return { figure, legs, arms, joints };
 }

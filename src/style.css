@@ -79,8 +79,9 @@ dd { margin: 0; }
 #store-photo-note p { margin: 0; }
 #touch-controls { position: absolute; inset: 0; pointer-events: auto; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 #touch-controls button { position: absolute; display: grid; place-content: center; padding: 0; border: 2px solid #ffffff80; border-radius: 50%; background: #10151a80; color: #fff; font-weight: 600; }
-#touch-controls #touch-fire { left: calc(50% - 46px); bottom: 28px; width: 92px; height: 92px; background: #b3261ea0; }
-#touch-controls #touch-jump { left: calc(50% - 32px); bottom: 132px; width: 64px; height: 64px; }
+/* In the middle of the screen, so it is see-through: the player aims through it. */
+#touch-controls #touch-fire { left: calc(50% - 46px); top: calc(50% - 46px); width: 92px; height: 92px; padding-top: 58px; border-color: #ff6a5cc0; background: #b3261e30; font-size: 13px; text-shadow: 0 0 4px #000; }
+#touch-controls #touch-jump { left: calc(50% - 32px); bottom: 28px; width: 64px; height: 64px; }
 #touch-controls #touch-pause { top: 8px; right: 8px; width: 64px; height: 40px; border-radius: 8px; }
 #touch-stick { position: absolute; left: 80px; bottom: 76px; width: 96px; height: 96px; margin-left: -48px; border: 2px solid #ffffff80; border-radius: 50%; background: #10151a40; opacity: 0.6; }
 #touch-stick.held { opacity: 1; margin: -48px; }
@@ -106,7 +107,6 @@ dd { margin: 0; }
   #game-weapons { top: 8px; left: 170px; }
   #game-instruction { top: 56px; max-width: 420px; }
   #game-direction { top: 106px; }
-  #touch-controls #touch-jump { left: calc(50% - 122px); bottom: 20px; }
   #game-announcement { left: auto; right: 8px; bottom: 12px; translate: none; max-width: calc(50vw - 70px); }
 }
 /* The same condition is in screen-kind.ts. */

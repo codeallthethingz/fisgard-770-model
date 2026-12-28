@@ -63,16 +63,17 @@ export class BossEnding {
     this.boats.update(seconds);
   }
 
-  /** Walks the guest from the end of the zip line to the chair. Returns how long they have been sitting. */
-  sitDown(seconds: number, camera: THREE.Camera): number {
+  /** Walks the guest from the end of the zip line to the chair, turning them to the table if `turnsHead`. Returns how long they have been sitting. */
+  sitDown(seconds: number, camera: THREE.Camera, turnsHead: boolean): number {
     this.landed ??= camera.position.clone();
     this.seatedFor += seconds;
     const share = THREE.MathUtils.smoothstep(this.seatedFor, 0, 2);
     camera.position.lerpVectors(this.landed, guestSeat.eye, share);
+    this.dinner.bow(Math.max(0, this.seatedFor - 2));
+    if (!turnsHead) return this.seatedFor;
     const turn = Math.atan2(Math.sin(guestSeat.yaw - camera.rotation.y), Math.cos(guestSeat.yaw - camera.rotation.y));
     const settle = Math.min(1, seconds * 2.5);
     camera.rotation.set(camera.rotation.x + (guestSeat.pitch - camera.rotation.x) * settle, camera.rotation.y + turn * settle, 0);
-    this.dinner.bow(Math.max(0, this.seatedFor - 2));
     return this.seatedFor;
   }
 

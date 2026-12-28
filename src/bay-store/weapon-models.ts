@@ -62,6 +62,16 @@ const builders: Record<Exclude<WeaponName, 'bfg'>, (group: THREE.Group) => void>
   },
 };
 
+/** Only mannequins carry one. The blade points up along y, with its edge along +z. */
+export function buildMachete(): { model: THREE.Group } {
+  const model = new THREE.Group();
+  box(model, wood, [0.035, 0.16, 0.05], [0, 0, 0]);
+  box(model, black, [0.045, 0.02, 0.08], [0, 0.09, 0]);
+  box(model, steel, [0.01, 0.42, 0.065], [0, 0.31, 0.01]);
+  box(model, steel, [0.01, 0.16, 0.09], [0, 0.56, 0.03], 0.15);
+  return { model };
+}
+
 export interface WeaponModel { model: THREE.Group; setCharge(charge: number): void }
 
 export function buildWeapon(name: WeaponName): WeaponModel {

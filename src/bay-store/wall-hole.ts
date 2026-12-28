@@ -5,6 +5,7 @@ import { materials } from '../materials';
 const bay = outline.south / 11;
 const [north, south] = [3 * bay, 4 * bay];
 const [bottom, top] = [floorElevation[4], floorElevation[4] + 3.7];
+export const opening = new THREE.Box3(new THREE.Vector3(-1, bottom, north), new THREE.Vector3(0.49, top, south));
 /** The middle of the hole, on the inside of the Douglas Street wall. */
 export const holeCentre = { east: 0.6, south: (north + south) / 2 };
 

@@ -15,7 +15,7 @@ beforeAll(() => {
   const context = { fillRect() {}, fillText() {} };
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
   elevator = new Elevator();
-  elevator.goTo({ floor, obstacles, elevatorDoors: [] } as unknown as BuiltFloor);
+  elevator.goTo({ floor, obstacles, elevatorDoors: [], outerElevatorDoors: [] } as unknown as BuiltFloor);
 });
 const besideShaft: Point[] = [[48, 29.5], [48, 44.5], [47.7, 20], [50, 60], [54.4, 37], [44.4, 37]];
 const cabin: Point = [47.7, 37];
