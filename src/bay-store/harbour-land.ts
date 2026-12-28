@@ -34,6 +34,7 @@ function buildLamp(east: number, elevation: number, south: number) {
   const lamp = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z = 0) => {
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
     mesh.position.set(x, y, z);
     lamp.add(mesh);
   };
@@ -65,6 +66,7 @@ function buildPier() {
     planks.setMatrixAt(i, new THREE.Matrix4().makeTranslation(west + (i + 0.5) * width, deck - 0.05, (north + south) / 2));
     planks.setColorAt(i, new THREE.Color().setHSL(0.09, 0.2 + 0.1 * Math.random(), 0.36 + 0.13 * Math.random()));
   }
+  planks.castShadow = planks.receiveShadow = true;
   group.add(planks);
   const beam = (w: number, d: number, x: number, z: number) => {
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, 0.4, d), pile);

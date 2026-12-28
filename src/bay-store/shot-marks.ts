@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mostScorches, setScorches } from './scorch';
+import { mostScorches, setScorches } from './light/surface-shading';
 
 const mostHoles = 260;
 /** Metres that the soot of a rocket reaches. */
@@ -44,13 +44,18 @@ export class ShotMarks {
     building.add(this.mesh);
   }
 
-  /** Makes a hole in the first surface of `solids` that a bullet meets. */
-  pierce(from: THREE.Vector3, direction: THREE.Vector3, width: number, solids: THREE.Object3D[], movable: THREE.Object3D[]) {
+  /** Makes a hole in the first surface of `solids` that a bullet meets, and returns it. */
+  pierce(from: THREE.Vector3, direction: THREE.Vector3, width: number, solids: THREE.Object3D[], movable: THREE.Object3D[]): Hole | undefined {
     this.raycaster.set(this.building.localToWorld(from.clone()), direction);
     const [struck] = this.raycaster.intersectObjects(solids.filter((s) => s.visible && s instanceof THREE.Mesh && (s.material as THREE.Material).side !== THREE.BackSide), false);
     // A hole in a sliding door would stay behind in the air.
-    if (!struck?.face || movable.includes(struck.object)) return;
-    this.holes.push({ at: this.building.worldToLocal(struck.point), normal: struck.face.normal.clone(), width });
+    if (!struck?.face || movable.includes(struck.object)) return undefined;
+    this.addHole(this.building.worldToLocal(struck.point), struck.face.normal.clone(), width);
+    return this.holes.at(-1);
+  }
+
+  addHole(at: THREE.Vector3, normal: THREE.Vector3, width: number) {
+    this.holes.push({ at, normal, width });
     this.holes.splice(0, this.holes.length - mostHoles);
     this.placeHoles();
   }
@@ -61,7 +66,7 @@ export class ShotMarks {
     this.placeScorches();
   }
 
-  /** Takes away the holes in a part of a wall that has gone. */
+  /** Takes away the holes in something that has gone. */
   removeWithin(gone: THREE.Box3) {
     this.holes = this.holes.filter(({ at }) => !gone.containsPoint(at));
     this.placeHoles();

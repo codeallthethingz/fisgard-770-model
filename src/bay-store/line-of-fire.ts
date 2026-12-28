@@ -42,10 +42,10 @@ export function distanceToRod(from: THREE.Vector3, direction: THREE.Vector3, [a,
 }
 
 /** What a bullet strikes, nearest first, and where it ends. A piercing one goes on through every target to the wall. */
-export function alongLine<T extends Target>(built: Surroundings, eye: THREE.Vector3, direction: THREE.Vector3, targets: T[], piercing: boolean): { struck: T[]; end: THREE.Vector3 } {
+export function alongLine<T extends Target>(built: Surroundings, eye: THREE.Vector3, direction: THREE.Vector3, targets: T[], piercing: boolean, most = 90): { struck: T[]; end: THREE.Vector3 } {
   const struck: T[] = [];
   const at = eye.clone();
-  for (let far = 0; far < 90 && !isSolid(built, at); far += 0.1) {
+  for (let far = 0; far < most && !isSolid(built, at); far += 0.1) {
     for (const target of targets) if (!struck.includes(target) && touches(target, at, built.floor.elevation, 0.08)) struck.push(target);
     if (struck.length && !piercing) return { struck: struck.slice(0, 1), end: at };
     at.addScaledVector(direction, 0.1);

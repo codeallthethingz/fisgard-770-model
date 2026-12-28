@@ -9,6 +9,7 @@ import { createStage } from './stage';
 import { buildStreets } from './streets';
 import { keepAddressCurrent, numberIn, readAddress, type ViewState } from './view-link';
 import { whileLoading } from './painted';
+import { loadGoods, type GoodsModels } from './bay-store/goods/goods-models';
 import { createStoreView } from './bay-store/store-view';
 
 const levelNames: Record<number, string> = { 6: 'Penthouses, upper', 5: 'Roof garden and penthouses', 4: 'Apartments with mezzanines', 3: 'Apartments', 2: 'Apartments and courtyard', 1: 'Shops and lobby' };
@@ -174,13 +175,18 @@ type Tab = 'model' | 'store' | 'how';
 const tabPanels: Record<Tab, HTMLElement> = { model: element('model'), store: element('bay-store'), how: howItWasMade };
 let shownTab: Tab = 'model';
 let storeView: ReturnType<typeof createStoreView> | null = null;
+let goods: GoodsModels | null = null;
+async function openTab(tab: Tab) {
+  if (tab === 'store') goods ??= await loadGoods();
+  showTab(tab);
+}
 function showTab(tab: Tab) {
   for (const [name, panel] of Object.entries(tabPanels)) {
     panel.hidden = name !== tab;
     element(`${name}-tab`).setAttribute('aria-selected', String(name === tab));
   }
   // Built on first use, so the page opens as fast as before. The panel has its size by now, which the camera needs.
-  if (tab === 'store') storeView ??= createStoreView(startTab === 'store' ? address : readAddress(''));
+  if (tab === 'store') storeView ??= createStoreView(startTab === 'store' ? address : readAddress(''), goods!);
   shownTab = tab;
   resizeShown();
   drawShown();
@@ -190,7 +196,7 @@ function resizeShown() {
   if (shownTab === 'store') storeView?.resize();
 }
 for (const tab of ['model', 'store', 'how'] as const) element(`${tab}-tab`).addEventListener('click', () => {
-  if (tab === 'store' && !storeView) void whileLoading(() => showTab(tab));
+  if (tab === 'store' && !storeView) void whileLoading(() => openTab(tab));
   else showTab(tab);
 });
 addEventListener('resize', resizeShown);
@@ -234,9 +240,9 @@ function drawShown() {
 }
 
 /** Puts the tab and view of the address on the screen. */
-export function openPage() {
+export async function openPage() {
   restoreModel(startTab === 'model' ? address : readAddress(''));
-  showTab(startTab);
+  await openTab(startTab);
   keepAddressCurrent(() => {
     if (shownTab === 'how') return { tab: 'how' };
     return shownTab === 'store' ? { tab: 'store', ...storeView!.describe() } : describeModel();

@@ -19,7 +19,7 @@ const box = (group: THREE.Group, material: THREE.Material, size: Position, at: P
   group.add(mesh);
 };
 const barrel = (group: THREE.Group, material: THREE.Material, radius: number, length: number, at: Position) => {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 16).rotateX(Math.PI / 2), material);
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, length, 48).rotateX(Math.PI / 2), material);
   mesh.position.set(...at);
   group.add(mesh);
 };

@@ -7,10 +7,10 @@ export function painted(): Promise<void> {
 }
 
 /** Shows the spinning mannequin instead of the page while something slow is built. */
-export async function whileLoading(build: () => void) {
+export async function whileLoading(build: () => void | Promise<void>) {
   document.body.classList.add('loading');
   await painted();
-  build();
+  await build();
   await painted();
   document.body.classList.remove('loading');
 }

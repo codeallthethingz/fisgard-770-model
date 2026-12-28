@@ -5,6 +5,7 @@ import type { Dodge } from './mannequin-kinds';
 import type { WalkingGrid } from './walking-grid';
 
 const reach = 0.95;
+const runningSpeed = 5.5;
 const levelDistance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 
 /** Where the mannequins of one floor walk. The clever ones step out of the player's aim, and come round behind. */
@@ -19,6 +20,17 @@ export class MannequinPursuit {
     const back = ahead.clone().setY(0).normalize().multiplyScalar(-5);
     this.behind = this.gridBehind.nearestPlace([player[0] + back.x, player[1] + back.z])!;
     this.gridBehind.aimAt(this.behind);
+  }
+
+  /** Runs one straight to a place, through the others. Returns false when something is in the way. */
+  run(m: Mannequin, to: Point, seconds: number): boolean {
+    const [east, south] = [to[0] - m.place[0], to[1] - m.place[1]];
+    const share = Math.min(1, (runningSpeed * seconds) / (Math.hypot(east, south) || 1));
+    const after = this.grid.move(m.place, east * share, south * share);
+    const hasMoved = levelDistance(after, m.place) > 0;
+    m.walk(seconds * 2, to);
+    m.moveTo(after);
+    return hasMoved || seconds === 0;
   }
 
   /** Walks one on. Returns true when it is close enough to strike. */

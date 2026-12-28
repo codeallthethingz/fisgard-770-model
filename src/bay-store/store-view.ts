@@ -4,7 +4,11 @@ import { phoneSized } from '../screen-kind';
 import { createStage } from '../stage';
 import { buildStreets } from '../streets';
 import { storeFloors, type StoreYear } from './departments';
+import { dressRooms } from './light/room-materials';
+import { installSoftShadows, setShadowSize } from './light/soft-shadows';
 import { MannequinGame, startingPoints, type StartingPoint } from './mannequin-game';
+import type { GoodsModels } from './goods/goods-models';
+import { StoreDisplays } from './goods/store-displays';
 import { InteriorPhotos, interiorNote } from './interior-photos';
 import { numberIn, type ViewState } from '../view-link';
 import { PhotoOverlay } from '../photo-overlay';
@@ -15,14 +19,19 @@ import { storePhotos } from './store-photos';
 const element = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
 /** The Bay store tab. It opens as the address asks. */
-export function createStoreView(address: URLSearchParams) {
+export function createStoreView(address: URLSearchParams, goods: GoodsModels) {
   const stage = createStage(element('store-view'), { left: 220, right: 320 });
-  const { building, camera, renderer, scene } = stage;
+  installSoftShadows();
+  dressRooms();
+  stage.renderer.shadowMap.type = THREE.BasicShadowMap;
+  setShadowSize(stage.sun, 65, 230, 0.03);
+  const { building, camera } = stage;
   const streets = buildStreets();
   building.add(streets);
   let year: StoreYear = address.get('year') === '1977' ? 1977 : 1921;
   let shownFloor = numberIn(address, 'store-floor', 0, storeFloors.length - 1);
   let store = buildStore(year);
+  let displays = new StoreDisplays(building, store.floors, goods);
   let photoOverlay = overlayPhotos();
   let interiorPhotos = new InteriorPhotos(year);
   const photoButton = element<HTMLButtonElement>('store-photo-toggle');
@@ -30,7 +39,7 @@ export function createStoreView(address: URLSearchParams) {
   const foldTexts = () => { for (const id of ['store-directory', 'store-photo-note']) element<HTMLDetailsElement>(id).open = !phoneSized.matches; };
   foldTexts();
   phoneSized.addEventListener('change', foldTexts);
-  const game = new MannequinGame(renderer, scene, building, () => {
+  const game = new MannequinGame(stage, () => {
     stage.controls.enabled = true;
     stage.resize();
     showParts();
@@ -56,6 +65,7 @@ export function createStoreView(address: URLSearchParams) {
   }
 
   function removeStore() {
+    displays.dispose();
     photoOverlay.dispose();
     interiorPhotos.dispose();
     const parts = [store.roof, ...store.floors.flatMap((f) => [f.group, f.ceiling, f.hangingSigns, f.nameLabels])];
@@ -84,6 +94,7 @@ export function createStoreView(address: URLSearchParams) {
       ceiling.visible = hangingSigns.visible = false;
       nameLabels.visible = i === index;
     });
+    displays.show(index === null ? [] : index === 2 ? [1, 2] : [index]);
     document.querySelectorAll<HTMLButtonElement>('#store-floors button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.floor === String(index ?? 'all'))));
     document.querySelectorAll<HTMLButtonElement>('#store-years button').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.year === String(year))));
     element('play-game').textContent = readSavedGame() ? 'Continue the game' : 'Fight the mannequins';
@@ -107,6 +118,7 @@ export function createStoreView(address: URLSearchParams) {
     removeStore();
     year = next;
     store = buildStore(year);
+    displays = new StoreDisplays(building, store.floors, goods);
     photoOverlay = overlayPhotos();
     interiorPhotos = new InteriorPhotos(year);
     addStore();
@@ -133,7 +145,7 @@ export function createStoreView(address: URLSearchParams) {
     photoOverlay.setStrength(0);
     interiorPhotos.show(null);
     stage.controls.enabled = false;
-    game.start(store.floors, { streets, roof: store.roof }, year, startAt);
+    game.start(store.floors, displays, { streets, roof: store.roof }, year, startAt);
   }
   element('play-game').addEventListener('click', () => playGame());
 
@@ -161,7 +173,10 @@ export function createStoreView(address: URLSearchParams) {
       const seconds = Math.min(0.05, (now - before) / 1000);
       before = now;
       if (game.isOpen) game.update(seconds);
-      else stage.render();
+      else {
+        displays.lookFrom(building.worldToLocal(camera.position.clone()));
+        stage.render();
+      }
     },
   };
 }

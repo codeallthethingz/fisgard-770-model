@@ -13,6 +13,7 @@ function builder() {
   const group = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
     const mesh = new THREE.Mesh(geometry, material);
+    mesh.castShadow = mesh.receiveShadow = true;
     mesh.position.set(x, y, z);
     group.add(mesh);
     return mesh;
