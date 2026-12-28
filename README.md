@@ -2,6 +2,8 @@
 
 A browser model of The Hudson, the former Hudson's Bay store in Victoria, BC. See it at https://codeallthethingz.github.io/fisgard-770-model/. To run it yourself, use `npm install`, then `npm run dev`. Every push to `main` is tested and published there.
 
+Run the tests with `npm test`, or on GitHub, for the branch you have pushed, with `harness-command run-on-github "npm test"`.
+
 - `src/building-dimensions.ts` holds every measured size. `src/apartments.ts` holds the apartment layout, most of which is estimated.
 - The page's "How it was made" tab lists the sources and says what is measured and what is estimated.
 - `src/bay-store/departments.ts` lists what the store sold on each floor in 1921 and 1977, from its newspaper ads. The rest of that folder draws the store and runs the mannequin game.

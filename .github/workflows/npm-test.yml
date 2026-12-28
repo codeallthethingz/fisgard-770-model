@@ -1,0 +1,35 @@
+name: npm test
+
+# Runs `npm test` on a branch in place of a developer's Mac. `harness-command run-on-github "npm test"` finds the
+# command among the options below and starts this workflow with it on the branch that is checked out.
+on:
+  workflow_dispatch:
+    inputs:
+      command:
+        description: The command to run
+        required: true
+        type: choice
+        # Full runs only: a few filtered tests finish sooner on the Mac than a runner sets up.
+        options:
+          - npm test
+
+run-name: ${{ inputs.command }}
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      # GitHub refuses a command that is not one of the options, so this runs nothing else.
+      - run: $COMMAND
+        env:
+          COMMAND: ${{ inputs.command }}
