@@ -1,5 +1,8 @@
 import type { Nature } from './goods/goods-nature';
 
+/** The announcements play at half the loudness of the recordings. */
+const voiceLoudness = 0.5;
+
 /** Short synthesised sounds, and the recorded voice that announces the floors. */
 export class GameSounds {
   private context = new AudioContext();
@@ -71,7 +74,7 @@ export class GameSounds {
     const buffer = await this.context.decodeAudioData(await file.arrayBuffer());
     this.voice?.stop();
     this.voice = new AudioBufferSourceNode(this.context, { buffer });
-    this.voice.connect(this.context.destination);
+    this.voice.connect(new GainNode(this.context, { gain: voiceLoudness })).connect(this.context.destination);
     this.voice.start();
   }
   /** A browser keeps the sound off until the player has pressed something. */
