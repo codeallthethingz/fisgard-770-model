@@ -19,8 +19,8 @@ import { mistWindows } from './misted-windows';
 import { PlayerWeapons } from './player-weapons';
 import { cannon } from './plasma-cannon';
 import { rocket } from './rocket';
-import { dustColours } from './goods/goods-nature';
-import { thinToughness, type FloorDisplays } from './goods/floor-displays';
+import { dustColours, stopsBullets } from './goods/goods-nature';
+import type { FloorDisplays } from './goods/floor-displays';
 import type { StoreDisplays } from './goods/store-displays';
 import { Particles } from './light/particles';
 import { shadeAll } from './light/surface-shading';
@@ -374,7 +374,7 @@ export class MannequinGame {
       this.practice.shotsFired++;
       const hit = this.fire.shoot(fired, aim);
       // A bullet that strikes a mannequin stays in it, but the rail gun goes on into the wall.
-      if (hit?.line && ((!hit.caught.length && !hit.goods.some(({ item }) => item.toughness > thinToughness)) || fired.name === 'railGun')) this.leaveHole(hit.from, hit.line.direction, holeWidths[fired.name]!);
+      if (hit?.line && ((!hit.caught.length && !hit.goods.some(({ item }) => stopsBullets(item))) || fired.name === 'railGun')) this.leaveHole(hit.from, hit.line.direction, holeWidths[fired.name]!);
       this.soundOf(fired, hit);
       if (hit) this.strike(hit);
     }

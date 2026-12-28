@@ -5,7 +5,7 @@ import type { BuiltFloor } from '../store-floors';
 import { Debris } from './debris';
 import { DisplayDrawing, type Detail } from './display-drawing';
 import { partBox, setOut, type Display, type DisplayItem } from './display-item';
-import { airDrag, type Nature } from './goods-nature';
+import { airDrag, stopsBullets, type Nature } from './goods-nature';
 import type { GoodsModels } from './goods-models';
 import { goodsSizes } from './goods-sizes';
 import { LoosePieces, randomSpin } from './loose-pieces';
@@ -22,8 +22,6 @@ export interface DisplayEvents {
 export interface SavedDisplays { broken: string; thrown: number[][] }
 
 const [nearMetres, farMetres] = usesTouch ? [5, 22] : [9, 48];
-/** Shots go through whatever is no tougher than this. */
-export const thinToughness = 12;
 const still = new THREE.Vector3();
 
 /** All the displays of one floor, which can be shot to pieces. */
@@ -83,7 +81,7 @@ export class FloorDisplays {
       if (hit && hit.distance < most) hits.push(hit);
     }
     hits.sort((a, b) => a.distance - b.distance);
-    const last = piercing ? -1 : hits.findIndex(({ item }) => item.toughness > thinToughness);
+    const last = piercing ? -1 : hits.findIndex(({ item }) => stopsBullets(item));
     return last < 0 ? hits : hits.slice(0, last + 1);
   }
 

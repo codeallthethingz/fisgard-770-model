@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { thinToughness, type FloorDisplays, type GoodsHit } from './goods/floor-displays';
+import type { FloorDisplays, GoodsHit } from './goods/floor-displays';
+import { stopsBullets } from './goods/goods-nature';
 import { alongLine, hasClearLine, isSolid, touches, withinSwing, type Surroundings, type Target } from './line-of-fire';
 import { cannon, caughtInBlast, caughtInSweep, PlasmaBall, PlasmaBlast } from './plasma-cannon';
 import { buildRocket, rocket } from './rocket';
@@ -30,7 +31,7 @@ export class WeaponFire {
     const direction = ahead.clone().add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(spread)).normalize();
     const piercing = name === 'railGun';
     const inTheWay = displays?.along(eye, direction, 90, piercing) ?? [];
-    const stoppedBy = piercing ? undefined : inTheWay.find(({ item }) => item.toughness > thinToughness);
+    const stoppedBy = piercing ? undefined : inTheWay.find(({ item }) => stopsBullets(item));
     const { struck, end } = alongLine(built, eye, direction, targets, piercing, stoppedBy?.distance);
     const far = end.distanceTo(eye) + 0.1;
     const right = new THREE.Vector3().crossVectors(ahead, new THREE.Vector3(0, 1, 0)).normalize();

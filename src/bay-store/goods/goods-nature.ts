@@ -25,3 +25,6 @@ export function toughnessOf(name: GoodsName): number {
   if (nature === 'cloth') return volume > 0.1 ? 40 : 12;
   return volume < 0.02 ? 1 : Math.min(110, 25 + volume * (nature === 'metal' ? 260 : 90));
 }
+
+/** Bullets go through whatever is no tougher than a pane of glass or a shirt. */
+export const stopsBullets = ({ toughness }: { toughness: number }) => toughness > 12;
